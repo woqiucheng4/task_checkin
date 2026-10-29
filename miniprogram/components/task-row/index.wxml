@@ -7,7 +7,6 @@
       <text class="task__source task__source--{{item.sourceTone}}">{{item.sourceLabel}}</text>
       <text class="task__title">{{item.title}}</text>
     </view>
-    <view wx:if="{{item.description}}" class="task__description">{{item.description}}</view>
     <view class="task__due">{{item.dueLabel}}</view>
   </view>
   <button

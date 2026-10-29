@@ -1,10 +1,10 @@
 .task {
   display: grid;
-  grid-template-columns: 90rpx minmax(0, 1fr) auto;
+  grid-template-columns: 76rpx minmax(0, 1fr) auto;
   align-items: center;
-  gap: 22rpx;
-  min-height: 144rpx;
-  padding: 28rpx 0;
+  gap: 18rpx;
+  min-height: 116rpx;
+  padding: 22rpx 0;
   border-bottom: 2rpx solid #dedbd0;
 }
 
@@ -12,9 +12,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 90rpx;
-  height: 90rpx;
-  border-radius: 20rpx;
+  width: 76rpx;
+  height: 76rpx;
+  border-radius: 18rpx;
   background: #edf0dc;
 }
 
@@ -52,17 +52,8 @@
   white-space: nowrap;
 }
 
-.task__description {
-  overflow: hidden;
-  margin-top: 6rpx;
-  color: #555951;
-  font-size: 24rpx;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .task__due {
-  margin-top: 5rpx;
+  margin-top: 7rpx;
   color: #d93a22;
   font-size: 21rpx;
 }
@@ -74,9 +65,9 @@
 }
 
 .task__button {
-  min-width: 126rpx;
+  min-width: 116rpx;
   min-height: 88rpx;
-  padding: 16rpx 18rpx;
+  padding: 14rpx 16rpx;
   border-radius: 12rpx;
   background: #d93a22;
   color: #fffdf7;

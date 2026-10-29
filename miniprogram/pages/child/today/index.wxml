@@ -16,11 +16,11 @@
   <status-view wx:elif="{{screenState === 'offline'}}" kind="offline" title="暂时没有网络" description="已经完成的内容会保留，联网后再试一次" asset="/assets/orchard/scene-offline.webp" bindretry="retry" />
   <status-view wx:elif="{{screenState === 'error'}}" kind="error" title="任务没有加载出来" description="小树正在等你，稍后再试一次" asset="/assets/orchard/scene-offline.webp" bindretry="retry" />
   <view wx:else class="tasks">
-    <view class="growth-guide">
-      <image src="/assets/orchard/growth-guide-reference.png" mode="widthFix" aria-label="小树成长指南" />
-    </view>
     <view class="page-section__heading">
-      <view><view class="page-title">今日任务</view><view class="page-subtitle">来自学校和家庭的 {{tasks.length}} 项任务</view></view>
+      <view class="page-title">今日任务 <text>· {{tasks.length}} 项</text></view>
+      <view class="growth-guide">
+        <image src="/assets/orchard/growth-guide-reference.png" mode="widthFix" aria-label="小树成长指南" />
+      </view>
     </view>
     <task-row wx:for="{{tasks}}" wx:key="assignmentId" item="{{item}}" bindactivate="activateTask" />
     <view class="sunlight-note">

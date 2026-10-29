@@ -62,8 +62,8 @@ describe("孩子端完整状态", () => {
 
     expect(markup).toContain("小树成长指南");
     expect(markup).toContain("embedded-sign");
-    expect(styles).toContain("width: 378rpx;");
-    expect(styles).toContain("height: 501rpx;");
+    expect(styles).toContain("width: 560rpx;");
+    expect(styles).toContain("height: 860rpx;");
   });
 
   it("按阳光进度切换果树成长图，并让参考稿的 18/30 状态使用原树裁片", () => {

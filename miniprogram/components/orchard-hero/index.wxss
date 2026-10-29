@@ -1,7 +1,13 @@
 .hero {
   position: relative;
-  min-height: 550rpx;
-  padding: 12rpx 0 36rpx;
+  min-height: 970rpx;
+  padding: 20rpx 36rpx 42rpx;
+}
+
+.hero__main {
+  display: flex;
+  align-items: flex-start;
+  min-height: 900rpx;
 }
 
 .hero__title {
@@ -15,97 +21,49 @@
 
 .hero__title-image {
   display: block;
-  width: 338rpx;
-  height: 98rpx;
+  width: 224rpx;
+  height: 66rpx;
 }
 
-.hero__copy {
-  width: 50%;
+.hero__intro {
+  box-sizing: border-box;
+  width: 34%;
   min-width: 0;
+  padding-top: 46rpx;
 }
 
 .hero__subtitle {
-  max-width: 360rpx;
-  margin-top: 22rpx;
+  margin-top: 16rpx;
   color: #3f423d;
-  font-size: 27rpx;
-  line-height: 1.65;
+  font-size: 25rpx;
+  line-height: 1.5;
 }
 
-.hero__label {
-  margin-top: 38rpx;
-  color: #20231e;
-  font-size: 27rpx;
-  font-weight: 700;
-}
-
-.hero__numbers {
-  display: flex;
-  align-items: baseline;
-  gap: 8rpx;
-  margin-top: 8rpx;
-}
-
-.hero__current {
-  color: #d93a22;
-  font-size: 66rpx;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.hero__target {
-  color: #4e514b;
-  font-size: 26rpx;
-}
-
-.hero__track {
-  overflow: hidden;
-  height: 16rpx;
-  margin-top: 20rpx;
-  border-radius: 8rpx;
-  background: #e7e3d8;
-}
-
-.hero__fill {
-  min-width: 8rpx;
-  height: 100%;
-  border-radius: inherit;
-  background: #d93a22;
-  transition: width 700ms ease-out;
-}
-
-.hero__remaining {
-  margin-top: 14rpx;
-  color: #666961;
-  font-size: 23rpx;
-}
-
-.hero__remaining text {
-  color: #174e2a;
-  font-weight: 700;
+.hero__tree-stage {
+  position: relative;
+  width: 66%;
+  height: 900rpx;
 }
 
 .hero__tree-wrap {
   position: absolute;
   top: 12rpx;
-  right: 0;
-  width: 46%;
-  height: 430rpx;
+  left: -28rpx;
+  width: 560rpx;
+  height: 860rpx;
 }
 
 .hero__tree {
-  position: absolute;
-  top: -22rpx;
-  right: 0;
-  width: 378rpx;
-  height: 501rpx;
+  display: block;
+  width: 560rpx;
+  height: 860rpx;
 }
 
 .hero__sign {
   position: absolute;
-  right: -4rpx;
-  bottom: 50rpx;
-  min-width: 116rpx;
+  right: -12rpx;
+  bottom: 106rpx;
+  min-width: 122rpx;
   padding: 10rpx 14rpx;
   border: 3rpx solid #6b4d22;
   border-radius: 8rpx;
@@ -119,4 +77,60 @@
 .hero__sign text {
   display: block;
   font-size: 20rpx;
+}
+
+.hero__progress {
+  margin-top: 54rpx;
+}
+
+.hero__label {
+  color: #20231e;
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.hero__numbers {
+  display: flex;
+  align-items: baseline;
+  gap: 8rpx;
+  margin-top: 4rpx;
+}
+
+.hero__current {
+  color: #d93a22;
+  font-size: 60rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hero__target {
+  color: #4e514b;
+  font-size: 26rpx;
+}
+
+.hero__track {
+  overflow: hidden;
+  height: 14rpx;
+  margin-top: 16rpx;
+  border-radius: 8rpx;
+  background: #e7e3d8;
+}
+
+.hero__fill {
+  min-width: 8rpx;
+  height: 100%;
+  border-radius: inherit;
+  background: #d93a22;
+  transition: width 700ms ease-out;
+}
+
+.hero__remaining {
+  margin-top: 12rpx;
+  color: #666961;
+  font-size: 23rpx;
+}
+
+.hero__remaining text {
+  color: #174e2a;
+  font-weight: 700;
 }
