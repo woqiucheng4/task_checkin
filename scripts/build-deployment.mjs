@@ -3,6 +3,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { writeBuildFingerprint } from "./dev-environment.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 let local = {};
@@ -117,6 +118,8 @@ const manifest = {
   collectionRules: { read: false, write: false },
 };
 await writeFile(join(root, "dist/deploy/manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+const fingerprint = await writeBuildFingerprint(root);
 console.log(
   `Built ${fnName}, ${manifest.collections.length} isolated collections; cloud configured: ${configured}`,
 );
+console.log(`UI SHA256: ${fingerprint.uiSha256}`);

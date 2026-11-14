@@ -1,13 +1,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, globSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve, relative, isAbsolute } from "node:path";
 import vm from "node:vm";
 
 const root = resolve(import.meta.dirname, "../..");
 const mini = resolve(root, "dist/miniprogram");
 beforeAll(() => {
-  execFileSync("npm", ["run", "build:deploy"], { cwd: root, stdio: "pipe" });
+  const npmCli = process.env.npm_execpath;
+  if (!npmCli)
+    throw new Error("Run this suite through npm test so the npm CLI can be found on every OS");
+  execFileSync(process.execPath, [npmCli, "run", "build"], {
+    cwd: root,
+    stdio: "pipe",
+  });
 }, 30000);
 
 function runtime() {
@@ -52,6 +58,16 @@ function packageBytes(path: string): number {
 }
 
 describe("deployable Mini Program package", () => {
+  it("refreshes every UI style, template and JSON asset through the default build command", () => {
+    const source = resolve(root, "miniprogram");
+    const assets = globSync("**/*.{wxss,wxml,json,webp}", { cwd: source });
+    expect(assets.length).toBeGreaterThan(60);
+    for (const asset of assets) {
+      expect(readFileSync(resolve(mini, asset)), asset).toEqual(
+        readFileSync(resolve(source, asset)),
+      );
+    }
+  });
   it("loads every registered page from CommonJS without outside-package imports", () => {
     const app = JSON.parse(readFileSync(resolve(mini, "app.json"), "utf8")) as { pages: string[] };
     const sandbox = runtime();

@@ -70,18 +70,19 @@ npm run admin:build
 
 ### 在另一台电脑继续开发
 
-当前开发分支统一使用共享 CloudBase 环境 `zufang`。首次在另一台电脑运行时执行：
+开发环境统一使用 **Node.js 24.15.0、npm 11.12.1**（版本约定见 `.nvmrc`、`package.json`），微信开发者工具对照版本为 **Stable 2.02.2608060**。macOS 与 Windows 使用对应系统的同版本安装包；版本升级需两边一起验证。
+
+当前开发分支统一使用共享 CloudBase 环境 `zufang`。首次在另一台电脑运行时执行，macOS / Windows 命令相同：
 
 ```bash
 git clone --branch feature/growth-orchard-business --single-branch \
   https://github.com/woqiucheng4/task_checkin.git
 cd task_checkin
 npm ci
-cp .task-checkin.local.example.json .task-checkin.local.json
-npm run build:deploy
+npm run dev:check
 ```
 
-`.task-checkin.local.example.json` 已包含当前共享环境配置：
+`npm ci` 按锁文件安装依赖，并通过 `prepare` 自动完成本机配置对齐和完整构建；不要加 `--ignore-scripts` 或省略开发依赖。缺少 `.task-checkin.local.json` 时从示例自动创建，已有文件原样保留。示例已包含当前共享环境配置：
 
 ```json
 {
@@ -92,7 +93,35 @@ npm run build:deploy
 }
 ```
 
-构建完成后，在微信开发者工具中导入克隆得到的 `task_checkin` 根目录。登录微信必须拥有 AppID `wx7f63176424216ee8` 的开发权限；环境 ID 和 AppID 不是登录凭据，CloudBase 仍会校验调用方身份和白名单。
+构建完成后，在微信开发者工具中导入克隆得到的 `task_checkin` **根目录**。已有项目先关闭项目窗口再重新打开，让本机配置生效。登录微信必须拥有 AppID `wx7f63176424216ee8` 的开发权限；环境 ID 和 AppID 不是登录凭据，CloudBase 仍会校验调用方身份和白名单。
+
+以后每次拉取代码执行：
+
+```bash
+git pull
+npm ci
+npm run dev:check
+```
+
+日常修改代码后执行 `npm run build`，再点击工具栏“编译”。`build` 现在会同时生成 JS、WXML、WXSS、JSON、图片及云函数部署目录；旧命令 `npm run build:deploy` 是同一入口的别名。只需要 TypeScript 产物时用 `npm run build:types`，它不能代替小程序构建。构建仅生成本地文件，不部署或上传云端。
+
+共享配置已接入编译前、预览前、上传前的 `npm run build`。检查工具“详情 → 本地设置”中的自定义预处理命令已启用（若该版本显示此开关）；应能在编译日志中看到构建输出。保存文件触发的自动刷新不能替代手动编译。若工具提示找不到 `node` / `npm`，请配置系统 PATH 并重启工具；也可先在终端运行 `npm run build` 再编译。
+
+### 两台电脑的 UI 对照基线
+
+| 项目 | 约定 |
+| --- | --- |
+| 调试基础库 | `3.17.2`，由共享配置指定，构建时同步到本机私有配置 |
+| 渲染方式 | `app.json` 显式使用 `webview`，关闭 Skyline 调试 |
+| 编译选项 | 以 `project.config.json` 为准；构建会清除私有配置中的同名编译覆盖项 |
+| 热重载与文件过滤 | 关闭热重载、占位懒加载和开发期无依赖文件过滤，避免比较旧状态或被过滤的资源 |
+| 模拟器机型 | 两边手动选择同一机型，例如 iPhone X（375 × 812 逻辑像素） |
+| 模拟器缩放 | 两边手动设为 100%，保持默认字体大小、相同主题 |
+| 页面与数据 | 同一页面、角色、家庭/机构和数据状态；必要时重新进入页面 |
+
+运行 `npm run dev:check` 会检查本机配置覆盖、源码是否已重新构建、运行目录有无缺失或被直接修改，并打印 `UI SHA256`。两台电脑同一代码版本的完整 UI 指纹应一致；该指纹不包含各自的云环境配置 `config/env.js`。源码输入指纹及 UI 指纹保存在 `dist/ui-build.json`，不包含时间戳或电脑绝对路径。
+
+检查脚本不读取工具当前版本、模拟器机型或缩放，这些仍需按表对齐。macOS / Windows 的系统字体与字体栅格化可能有细微差异，当前字体设计没有打包跨平台字体，因此不能承诺跨系统文字逐像素一致。网页 `/preview/...` 也不是小程序模拟器的截图基准。
 
 本机文件 `.task-checkin.local.json` 已被 Git 忽略，不会随提交覆盖其他开发者的本地配置。若以后更换 CloudBase 环境，只修改本地文件并重新运行 `npm run build:deploy`。
 
@@ -106,7 +135,7 @@ npm run build:deploy
 
 ## 本地验证
 
-本次使用 Node.js 25、npm 11 验证。完整质量门：
+开发版本约定为 Node.js 24.15.0、npm 11.12.1。完整质量门：
 
 ```bash
 npm ci

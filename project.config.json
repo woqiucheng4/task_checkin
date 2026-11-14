@@ -4,7 +4,15 @@
   "compileType": "miniprogram",
   "miniprogramRoot": "dist/miniprogram/",
   "projectname": "growth-orchard-platform",
+  "libVersion": "3.17.2",
   "setting": {
+    "skylineRenderEnable": false,
+    "compileHotReLoad": false,
+    "lazyloadPlaceholderEnable": false,
+    "preloadBackgroundData": false,
+    "ignoreDevUnusedFiles": false,
+    "useStaticServer": false,
+    "coverView": false,
     "es6": true,
     "minified": true,
     "postcss": true,
@@ -33,5 +41,10 @@
     "ignore": [],
     "include": []
   },
-  "editorSetting": {}
+  "editorSetting": {},
+  "scripts": {
+    "beforeCompile": "npm run build",
+    "beforePreview": "npm run build",
+    "beforeUpload": "npm run build"
+  }
 }

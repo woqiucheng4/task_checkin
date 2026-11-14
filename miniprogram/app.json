@@ -35,5 +35,6 @@
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "成长果园"
   },
+  "renderer": "webview",
   "sitemapLocation": "sitemap.json"
 }
