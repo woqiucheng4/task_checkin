@@ -25,6 +25,7 @@ const teacher = vi.hoisted(() => ({
   }),
 }));
 const session = vi.hoisted(() => ({
+  accountShell: vi.fn(async () => ({ families: [], organizations: [], groups: [] })),
   today: () => "2026-09-07",
   showError: vi.fn(),
   command: vi.fn(async (action: string) => {

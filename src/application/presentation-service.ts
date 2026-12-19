@@ -255,14 +255,19 @@ export class PresentationService {
       const items = await Promise.all(
         assignments.map(async (assignment) => {
           const task = await this.requireRecord("tasks", assignment.taskId, "任务不存在");
-          const submittedAt = await this.latestSubmissionAt(assignment.id);
+          const latest = (
+            await this.dependencies.repository.query("submissions", { assignmentId: assignment.id })
+          ).sort((left, right) => right.revision - left.revision)[0];
+          const submittedAt = latest?.submittedAt;
           return {
             academicState: assignment.academicState,
             assignmentId: assignment.id,
             childId: child.id,
             childLabel: child.nickname,
+            mediaCount: latest?.mediaAssetIds.length ?? 0,
             rewardState: assignment.rewardState,
             source: task.source,
+            submissionMode: task.submissionMode,
             ...(submittedAt === undefined ? {} : { submittedAt }),
             title: task.title,
           };

@@ -12,7 +12,13 @@ const empty = () =>
     tree: { asset: "/assets/orchard/apple-seed.webp", level: 1, name: "我的果树" },
   });
 async function load(page: MiniPageInstance) {
-  page.setData({ screenState: "loading" });
+  const densityClass =
+    typeof wx !== "undefined" &&
+    typeof wx.getStorageSync === "function" &&
+    wx.getStorageSync("task_checkin_density") === "UPPER_PRIMARY"
+      ? "density--upper"
+      : "density--lower";
+  page.setData({ screenState: "loading", densityClass });
   try {
     const view = await dashboard();
     const tree = view.currentTree;
@@ -63,7 +69,7 @@ Page({
     if (event.detail.path) replace(event.detail.path);
   },
   openRoles() {
-    navigate("/pages/shared/role-switcher/index");
+    navigate("/pages/shared/role-switcher/index?from=child");
   },
   retry() {
     void load(this);

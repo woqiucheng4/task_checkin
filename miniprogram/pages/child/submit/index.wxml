@@ -12,12 +12,30 @@
     <textarea class="textarea" maxlength="300" placeholder="可以写下过程、收获或需要帮助的地方" value="{{text}}" bindinput="editText" />
   </view>
   <view wx:if="{{mode === 'PHOTO' || mode === 'TEXT_AND_PHOTO'}}" class="field">
-    <view class="field__label">上传完成结果</view>
-    <button class="photo" loading="{{uploading}}" disabled="{{uploading || submitting}}" bindtap="choosePhoto">
-      <image wx:if="{{previewImage}}" src="{{previewImage}}" mode="aspectFill" />
-      <block wx:else><t-icon name="camera" size="52rpx" color="#174E2A" /><text>拍照或从相册选择</text></block>
+    <view class="field__label">上传作业照片（最多 {{maxImages}} 张，自动压缩，保留 15 天）</view>
+    <view wx:if="{{previewImages.length}}" class="photo-grid">
+      <view wx:for="{{previewImages}}" wx:key="*this" class="photo-thumb">
+        <image src="{{item}}" mode="aspectFill" />
+        <button class="photo-thumb__del" data-index="{{index}}" bindtap="removePhoto">×</button>
+      </view>
+    </view>
+    <button wx:if="{{previewImages.length < maxImages}}" class="photo" loading="{{uploading}}" disabled="{{uploading || submitting}}" bindtap="choosePhoto">
+      <t-icon name="camera" size="52rpx" color="#174E2A" /><text>拍照或从相册选择（{{previewImages.length}}/{{maxImages}}）</text>
     </button>
+    <view class="field__label" style="margin-top: 24rpx;">语音打卡（选填，最长 60 秒，适合朗读/背诵）</view>
+    <view wx:if="{{audioAssetId}}" class="audio-bar">
+      <text>已录制语音（{{audioSeconds}} 秒）</text>
+      <button class="audio-bar__del" bindtap="removeAudio">重录</button>
+    </view>
+    <button wx:else class="mode" disabled="{{uploading || submitting}}" bindtap="toggleRecord">{{recording ? '点击结束录音并上传' : '开始录制语音（≤60秒）'}}</button>
   </view>
   <view class="protected"><t-icon name="shield" size="38rpx" color="#174E2A" /><text>提交成功后，阳光立即进入保护状态</text></view>
   <button class="primary" loading="{{submitting}}" disabled="{{submitting || uploading}}" bindtap="submit">{{uploading ? '图片上传中' : submitting ? '正在提交' : '确认提交'}}</button>
+  <view wx:if="{{celebrating}}" class="ritual-mask" bindtap="finishCelebration">
+    <view class="ritual-card">
+      <image class="ritual-card__art" src="/assets/orchard/scene-watering.webp" mode="aspectFit" />
+      <view class="ritual-card__title">阳光已存进保护罩</view>
+      <view class="ritual-card__note">任务已提交，等爸妈确认后就会点亮小树</view>
+    </view>
+  </view>
 </view>

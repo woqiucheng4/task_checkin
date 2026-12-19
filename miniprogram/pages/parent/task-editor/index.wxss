@@ -11,5 +11,9 @@
 .ocr { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 360rpx; margin-top: 28rpx; border: 2rpx dashed #9da894; border-radius: 18rpx; background: #f2f3e4; color: #174e2a; font-size: 27rpx; }
 .ocr text { margin-top: 10rpx; color: #6c7068; font-size: 22rpx; }
 .ocr-result { margin-top: 26rpx; padding: 18rpx; border-left: 6rpx solid #174e2a; background: #edf0dc; color: #174e2a; font-size: 24rpx; }
-radio-group { display: flex; gap: 28rpx; color: #4d514a; font-size: 25rpx; }
+radio-group { display: flex; flex-wrap: wrap; gap: 20rpx; color: #4d514a; font-size: 25rpx; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; }
+.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10rpx; margin-top: 14rpx; }
+.weekday { margin: 0; padding: 14rpx 0; border: 2rpx solid #d9d6ca; border-radius: 10rpx; background: #fffdf7; color: #666a62; font-size: 23rpx; }
+.weekday--active { border-color: #174e2a; background: #edf0dc; color: #174e2a; font-weight: 700; }
 .reward { padding: 20rpx; border-radius: 12rpx; background: #f7f0d7; color: #6a552e; font-size: 24rpx; }

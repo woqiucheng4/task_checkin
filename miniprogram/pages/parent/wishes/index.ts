@@ -41,7 +41,7 @@ async function load(page: MiniPageInstance) {
 }
 async function mutate(
   page: MiniPageInstance,
-  action: "LINK_FRUIT" | "UNLINK_FRUIT" | "FULFILL_WISH",
+  action: "LINK_FRUIT" | "UNLINK_FRUIT" | "FULFILL_WISH" | "UPDATE_WISH" | "ARCHIVE_WISH",
   payload: Record<string, unknown>,
 ) {
   if (page.data.working) return;
@@ -57,7 +57,17 @@ async function mutate(
   }
 }
 Page({
-  data: { creating: false, working: false, title: "", nickname: "", wishes: [] },
+  data: {
+    creating: false,
+    editingId: "",
+    editingTitle: "",
+    fulfillingId: "",
+    fulfillmentNote: "",
+    working: false,
+    title: "",
+    nickname: "",
+    wishes: [],
+  },
   async onShow() {
     try {
       await load(this);
@@ -66,10 +76,36 @@ Page({
     }
   },
   beginCreate() {
-    this.setData({ creating: true });
+    this.setData({ creating: true, editingId: "", editingTitle: "" });
   },
   editTitle(event: { detail: { value?: string } }) {
     this.setData({ title: event.detail.value || "" });
+  },
+  beginEdit(event: { currentTarget: { dataset: { id?: string; title?: string } } }) {
+    const { id, title } = event.currentTarget.dataset;
+    if (!id) return;
+    this.setData({ creating: false, editingId: id, editingTitle: title || "" });
+  },
+  editWishTitle(event: { detail: { value?: string } }) {
+    this.setData({ editingTitle: event.detail.value || "" });
+  },
+  cancelEdit() {
+    this.setData({ editingId: "", editingTitle: "" });
+  },
+  async saveEdit() {
+    const wishId = String(this.data.editingId || "");
+    const title = String(this.data.editingTitle || "").trim();
+    if (!wishId) return;
+    if (!title) {
+      wx.showToast({ icon: "none", title: "请填写愿望" });
+      return;
+    }
+    await mutate(this, "UPDATE_WISH", { wishId, title });
+    this.setData({ editingId: "", editingTitle: "" });
+  },
+  async archive(event: { currentTarget: { dataset: { id?: string } } }) {
+    const wishId = event.currentTarget.dataset.id;
+    if (wishId) await mutate(this, "ARCHIVE_WISH", { wishId });
   },
   async createWish() {
     if (this.data.working) return;
@@ -89,6 +125,23 @@ Page({
     } finally {
       this.setData({ working: false });
     }
+  },
+  beginFulfill(event: { currentTarget: { dataset: { id?: string } } }) {
+    const id = event.currentTarget.dataset.id;
+    if (id) this.setData({ fulfillingId: id, fulfillmentNote: "" });
+  },
+  editFulfillmentNote(event: { detail: { value?: string } }) {
+    this.setData({ fulfillmentNote: event.detail.value || "" });
+  },
+  cancelFulfill() {
+    this.setData({ fulfillingId: "", fulfillmentNote: "" });
+  },
+  async confirmFulfill() {
+    const wishId = String(this.data.fulfillingId || "");
+    if (!wishId) return;
+    const note = String(this.data.fulfillmentNote || "").trim();
+    await mutate(this, "FULFILL_WISH", { wishId, ...(note ? { note } : {}) });
+    this.setData({ fulfillingId: "", fulfillmentNote: "" });
   },
   async fulfill(event: { currentTarget: { dataset: { id?: string } } }) {
     if (event.currentTarget.dataset.id)

@@ -1,3 +1,4 @@
+import { loadMediaUrls } from "../../../services/media-viewer.js";
 import { command, showError } from "../../../services/session-runtime.js";
 import type { SubmissionService } from "../../../../src/application/submission-service.js";
 async function review(page: MiniPageInstance, decision: "APPROVE" | "REVISION_REQUIRED") {
@@ -32,7 +33,14 @@ Page({
     title: "",
     childLabel: "",
     submissionText: "",
-    images: [],
+    mediaAssetIds: [] as string[],
+    mediaCount: 0,
+    mediaLoaded: false,
+    mediaLoading: false,
+    expiredCount: 0,
+    images: [] as string[],
+    audios: [] as string[],
+    playingAudio: "",
     canReview: false,
     working: false,
     submittedAt: "",
@@ -45,19 +53,17 @@ Page({
         "GET_ASSIGNMENT_DETAIL",
         { assignmentId: query.id },
       );
-      const images = await Promise.all(
-        (detail.submission?.mediaAssetIds || []).map(
-          async (assetId) =>
-            (await command<{ downloadUrl?: string }>("READ_MEDIA_ASSET", { assetId }))
-              .downloadUrl || "",
-        ),
-      );
+      const mediaAssetIds = [...(detail.submission?.mediaAssetIds || [])];
       this.setData({
         title: detail.title,
         childLabel: detail.childLabel,
         submissionText:
           detail.submission?.text || (detail.submission ? "孩子已确认完成" : "尚未提交"),
-        images: images.filter(Boolean),
+        mediaAssetIds,
+        mediaCount: mediaAssetIds.length,
+        mediaLoaded: false,
+        expiredCount: 0,
+        images: [],
         submittedAt: detail.submission?.submittedAt || "",
         canReview:
           detail.source !== "FAMILY" &&
@@ -66,6 +72,58 @@ Page({
       });
     } catch (error) {
       showError(error);
+    }
+  },
+  async viewPhotos() {
+    if (this.data.mediaLoading) return;
+    const assetIds = (this.data.mediaAssetIds as string[]) || [];
+    if (!assetIds.length) return;
+    this.setData({ mediaLoading: true });
+    try {
+      const { urls, audioUrls, expiredCount } = await loadMediaUrls(assetIds, (assetId) =>
+        command<{ downloadUrl?: string; mimeType?: string }>("READ_MEDIA_ASSET", { assetId }),
+      );
+      this.setData({
+        images: [...urls],
+        audios: [...audioUrls],
+        mediaLoaded: true,
+        expiredCount,
+      });
+      const first = urls[0];
+      if (first && typeof wx !== "undefined" && typeof wx.previewImage === "function") {
+        wx.previewImage({ urls, current: first });
+      }
+    } catch (error) {
+      showError(error);
+    } finally {
+      this.setData({ mediaLoading: false });
+    }
+  },
+  playAudio(event: { currentTarget: { dataset: { url?: string } } }) {
+    const url = event.currentTarget.dataset.url;
+    if (!url || typeof wx === "undefined" || typeof wx.createInnerAudioContext !== "function") {
+      wx.showToast({ icon: "none", title: "当前环境暂不支持语音播放" });
+      return;
+    }
+    const audio = wx.createInnerAudioContext();
+    audio.src = url;
+    this.setData({ playingAudio: url });
+    audio.onEnded(() => {
+      this.setData({ playingAudio: "" });
+      audio.destroy();
+    });
+    audio.onError(() => {
+      this.setData({ playingAudio: "" });
+      audio.destroy();
+      wx.showToast({ icon: "none", title: "语音播放失败" });
+    });
+    audio.play();
+  },
+  previewPhoto(event: { currentTarget: { dataset: { url?: string } } }) {
+    const urls = (this.data.images as string[]) || [];
+    const current = event.currentTarget.dataset.url || urls[0];
+    if (current && typeof wx !== "undefined" && typeof wx.previewImage === "function") {
+      wx.previewImage({ urls, current });
     }
   },
   editNote(event: { detail: { value?: string } }) {

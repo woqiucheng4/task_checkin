@@ -12,6 +12,30 @@ const categories = [
   { value: "SPORT", label: "运动" },
   { value: "OTHER", label: "其他" },
 ];
+const WEEKDAYS = [
+  { value: 1, label: "一" },
+  { value: 2, label: "二" },
+  { value: 3, label: "三" },
+  { value: 4, label: "四" },
+  { value: 5, label: "五" },
+  { value: 6, label: "六" },
+  { value: 7, label: "日" },
+];
+
+function isoWeekday(date: string): number {
+  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+function buildSchedule(kind: string, date: string, weekdays: readonly number[]) {
+  if (kind === "DAILY") return { kind: "DAILY" as const, startDate: date };
+  if (kind === "WEEKLY") {
+    const selected = weekdays.length > 0 ? [...weekdays].sort((a, b) => a - b) : [isoWeekday(date)];
+    return { kind: "WEEKLY" as const, startDate: date, weekdays: selected };
+  }
+  return { kind: "ONCE" as const, date };
+}
+
 Page({
   data: {
     mode: "MANUAL",
@@ -31,6 +55,9 @@ Page({
     groupName: "",
     date: today(),
     time: "23:59",
+    scheduleKind: "ONCE",
+    weekdays: [isoWeekday(today())],
+    weekdayOptions: WEEKDAYS.map((day) => ({ ...day, active: day.value === isoWeekday(today()) })),
     submissionMode: "CONFIRM",
     working: false,
   },
@@ -103,6 +130,26 @@ Page({
   editReview(event: { detail: { value: boolean } }) {
     this.setData({ requireReview: event.detail.value });
   },
+  chooseScheduleKind(event: { currentTarget: { dataset: { kind?: string } } }) {
+    const kind = event.currentTarget.dataset.kind;
+    if (kind === "ONCE" || kind === "DAILY" || kind === "WEEKLY") {
+      this.setData({ scheduleKind: kind });
+    }
+  },
+  toggleWeekday(event: { currentTarget: { dataset: { day?: number | string } } }) {
+    const day = Number(event.currentTarget.dataset.day);
+    if (!Number.isInteger(day) || day < 1 || day > 7) return;
+    const current = (this.data.weekdays as number[]) || [];
+    const next = current.includes(day)
+      ? current.length > 1
+        ? current.filter((item) => item !== day)
+        : current
+      : [...current, day].sort((a, b) => a - b);
+    this.setData({
+      weekdays: next,
+      weekdayOptions: WEEKDAYS.map((item) => ({ ...item, active: next.includes(item.value) })),
+    });
+  },
   recognizePhoto() {
     wx.showToast({ icon: "none", title: "识别服务尚未配置，请手动填写" });
   },
@@ -117,6 +164,11 @@ Page({
     try {
       const group = await selectedTeacherGroup();
       const date = String(this.data.date);
+      const schedule = buildSchedule(
+        String(this.data.scheduleKind || "ONCE"),
+        date,
+        (this.data.weekdays as number[]) || [],
+      );
       await command("PUBLISH_GROUP_TASK", {
         allowLateSubmission: this.data.allowLateSubmission === true,
         category: this.data.category,
@@ -127,7 +179,7 @@ Page({
         importance: this.data.importance,
         occurrenceDate: date,
         requiresAcademicReview: this.data.requireReview === true,
-        schedule: { date, kind: "ONCE" },
+        schedule,
         startsAt: new Date(`${date}T00:00:00+08:00`).toISOString(),
         submissionMode: this.data.submissionMode,
         title,

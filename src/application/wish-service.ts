@@ -174,12 +174,16 @@ export class WishService {
 
   async fulfillWish(
     actor: ActorContext,
-    input: RequestBase & { readonly wishId: string },
+    input: RequestBase & { readonly wishId: string; readonly note?: string },
   ): Promise<Wish> {
     const { guardian, wish } = await this.requireGuardianWish(actor, input.wishId);
     requireRequestId(input.requestId);
     if (wish.status !== "ACTIVE") {
       throw new DomainError("CONFLICT", "只有进行中的愿望可以完成");
+    }
+    const note = input.note?.trim();
+    if (note && note.length > 120) {
+      throw new DomainError("INVALID_INPUT", "兑现留念不能超过 120 个字符");
     }
     const links = await this.dependencies.repository.query("fruitWishLinks", { wishId: wish.id });
     const fruitIds = [...new Set(links.map((link) => link.fruitCollectionId))];
@@ -207,6 +211,7 @@ export class WishService {
       }
       const fulfilled = await tx.update("wishes", wish.id, {
         fulfilledAt: now,
+        ...(note ? { fulfillmentNote: note } : {}),
         status: "FULFILLED",
         updatedAt: now,
       });

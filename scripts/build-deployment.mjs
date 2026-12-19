@@ -44,7 +44,20 @@ await writeFile(
 await cp(join(root, "cloudfunctions/coreApi/package-lock.json"), join(out, "package-lock.json"));
 await writeFile(
   join(out, "config.json"),
-  `${JSON.stringify({ permissions: { openapi: [] } }, null, 2)}\n`,
+  `${JSON.stringify(
+    {
+      permissions: { openapi: [] },
+      triggers: [
+        {
+          name: "cleanupExpiredMedia",
+          type: "timer",
+          config: "0 30 3 * * * *",
+        },
+      ],
+    },
+    null,
+    2,
+  )}\n`,
 );
 
 async function walk(dir) {

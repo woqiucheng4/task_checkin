@@ -89,6 +89,7 @@ export class SubmissionService {
       (a, b) => b.revision - a.revision,
     )[0];
     return {
+      taskId: task.id,
       title: task.title,
       childLabel,
       source: task.source,

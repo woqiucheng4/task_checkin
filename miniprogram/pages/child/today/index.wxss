@@ -46,3 +46,8 @@ orchard-hero { display: block; margin: 0 -36rpx; }
 }
 
 .sunlight-note image { width: 142rpx; height: 82rpx; }
+.density--lower .page-title { font-size: 38rpx; }
+.density--lower .sunlight-note { font-size: 25rpx; }
+.density--upper .journal-date { padding-top: 38rpx; font-size: 24rpx; }
+.density--upper .page-title { font-size: 33rpx; }
+.density--upper .sunlight-note { margin-top: 20rpx; font-size: 22rpx; }

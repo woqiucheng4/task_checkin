@@ -6,11 +6,24 @@
 .create { margin-top: 26rpx; padding: 26rpx; border-radius: 16rpx; background: #f2f3e4; }
 .label { margin: 12rpx 0 8rpx; color: #3f443d; font-size: 24rpx; font-weight: 700; }
 .create input { padding: 18rpx; border: 2rpx solid #d9d6ca; border-radius: 12rpx; background: #fffdf7; font-size: 25rpx; }
-.create button, .wish-card button { margin-top: 18rpx; border-radius: 12rpx; background: #d93a22; color: #fffdf7; font-size: 24rpx; }
+.create button, .fulfill-btn { margin-top: 18rpx; border-radius: 12rpx; background: #d93a22; color: #fffdf7; font-size: 25rpx; font-weight: 600; }
 .wish-card { margin-top: 22rpx; padding: 28rpx; border: 2rpx solid #dedbd0; border-radius: 17rpx; background: #fffdf7; }
-.wish-card__top { display: flex; justify-content: space-between; gap: 20rpx; margin-bottom: 18rpx; }
+.wish-card__top { display: flex; justify-content: space-between; gap: 20rpx; margin-bottom: 14rpx; }
 .wish-card__title { color: #20231e; font-size: 28rpx; font-weight: 700; }
 .wish-card__top text { color: #d93a22; font-size: 24rpx; }
-.wish-card__fruit { margin-top: 15rpx; color: #62675e; font-size: 22rpx; }
+.wish-card__fruit { margin-top: 8rpx; color: #62675e; font-size: 22rpx; }
+.edit-box { margin-top: 14rpx; }
+.edit-box input { padding: 16rpx; border: 2rpx solid #d9d6ca; border-radius: 12rpx; background: #faf7ee; font-size: 25rpx; }
+.wish-actions { display: flex; gap: 12rpx; margin-top: 14rpx; }
+.wish-actions button { flex: 1; margin: 0; border-radius: 12rpx; background: #d93a22; color: #fffdf7; font-size: 24rpx; }
+.wish-card .wish-actions__ghost { border: 2rpx solid #174e2a; background: transparent; color: #174e2a; }
+.fruit-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-top: 16rpx; padding: 16rpx 18rpx; border-radius: 12rpx; background: #faf7ee; border: 2rpx solid #e8e4d8; }
+.fruit-row__info { min-width: 0; }
+.fruit-row__name { color: #20231e; font-size: 25rpx; font-weight: 600; }
+.fruit-row__meta { display: block; margin-top: 2rpx; color: #6c7068; font-size: 21rpx; }
+.fruit-row__actions { display: flex; gap: 10rpx; flex-shrink: 0; }
+.fruit-btn { margin: 0; padding: 8rpx 18rpx; border-radius: 10rpx; font-size: 22rpx; line-height: 1.4; }
+.fruit-btn--link { border: 2rpx solid #174e2a; background: #edf0dc; color: #174e2a; font-weight: 600; }
+.fruit-btn--unlink { border: 2rpx solid #d9d6ca; background: #fffdf7; color: #6c7068; }
 .harvest { display: grid; grid-template-columns: 190rpx 1fr; align-items: center; gap: 16rpx; margin-top: 30rpx; color: #6c7068; font-size: 22rpx; line-height: 1.55; }
 .harvest image { width: 190rpx; height: 130rpx; }

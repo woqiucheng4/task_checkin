@@ -11,3 +11,17 @@
 .tree-brief image { width: 150rpx; height: 150rpx; }
 .tree-brief__title { color: #174e2a; font-size: 29rpx; font-weight: 700; }
 .tree-brief__note { margin-top: 5rpx; color: #6c7068; font-size: 22rpx; line-height: 1.5; }
+.pack-card { margin-top: 24rpx; padding: 26rpx; border: 2rpx solid #c8d4b7; border-radius: 18rpx; background: #f2f3e4; }
+.pack-card__title { color: #174e2a; font-size: 29rpx; font-weight: 700; }
+.pack-card__note { margin-top: 6rpx; color: #5b6057; font-size: 23rpx; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10rpx; padding: 20rpx; border: 2rpx solid #dedbd0; border-radius: 16rpx; background: #fffdf7; }
+.cal-day { display: flex; align-items: center; justify-content: center; height: 58rpx; border-radius: 10rpx; font-size: 22rpx; color: #6c7068; background: #faf7ee; }
+.cal-day--completed { background: #174e2a; color: #fffdf7; font-weight: 700; }
+.cal-day--excused { background: #edf0dc; color: #174e2a; }
+.cal-day--pending { background: #f7f0d7; color: #7c622b; }
+.cal-day--today { box-shadow: inset 0 0 0 3rpx #ee9a25; }
+.cal-legend { display: flex; align-items: center; gap: 16rpx; margin-top: 12rpx; color: #6c7068; font-size: 21rpx; }
+.cal-dot { display: inline-block; width: 16rpx; height: 16rpx; border-radius: 50%; margin-right: 4rpx; }
+.cal-dot--completed { background: #174e2a; }
+.cal-dot--excused { background: #b8c7a5; }
+.cal-dot--pending { background: #ee9a25; }

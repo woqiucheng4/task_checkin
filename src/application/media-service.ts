@@ -111,6 +111,11 @@ export class MediaService {
       throw new DomainError("INVALID_INPUT", "请选择小于 1 MB 的有效图片");
     }
     const content = Buffer.from(input.base64, "base64");
+    const isMp3 =
+      content.toString("ascii", 0, 3) === "ID3" ||
+      (content[0] === 0xff &&
+        (content[1] === 0xfb || content[1] === 0xf3 || content[1] === 0xf2 || content[1] === 0xfa));
+    const isAac = content[0] === 0xff && (content[1] === 0xf1 || content[1] === 0xf9);
     const mimeType =
       content[0] === 255 && content[1] === 216 && content[2] === 255
         ? "image/jpeg"
@@ -119,7 +124,11 @@ export class MediaService {
           : content.toString("ascii", 0, 4) === "RIFF" &&
               content.toString("ascii", 8, 12) === "WEBP"
             ? "image/webp"
-            : "";
+            : isMp3
+              ? "audio/mpeg"
+              : isAac
+                ? "audio/aac"
+                : "";
     if (
       content.length !== asset.byteSize ||
       content.length > 1_000_000 ||

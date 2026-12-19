@@ -1,4 +1,8 @@
 @import "../../../styles/pages.wxss";
+.create-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16rpx; }
+.create-bar__org { color: #6c7068; font-size: 22rpx; }
+.create-form { display: flex; flex-direction: column; gap: 14rpx; margin-bottom: 24rpx; padding: 20rpx; border: 2rpx solid #dedbd0; border-radius: 16rpx; background: #fffdf7; }
+.create-form__input { min-height: 80rpx; line-height: 80rpx; padding: 0 20rpx; border: 2rpx solid #d9d6ca; border-radius: 12rpx; background: #faf7ee; font-size: 26rpx; }
 .group-tabs { display: flex; gap: 12rpx; margin-bottom: 24rpx; }
 .group-tab { margin: 0; padding: 10rpx 20rpx; border: 2rpx solid #d9d6ca; border-radius: 26rpx; background: #fffdf7; color: #62675f; font-size: 23rpx; line-height: 1.4; }
 .group-tab--selected { border-color: #174e2a; background: #edf0dc; color: #174e2a; font-weight: 700; }

@@ -3,6 +3,12 @@
 .tree-card__image { grid-column: 1 / -1; width: 100%; height: 560rpx; }
 .tree-card__title { color: #174e2a; font-size: 31rpx; font-weight: 700; }
 .tree-card__note { margin-top: 4rpx; color: #6c7068; font-size: 23rpx; }
+.tree-card__actions { display: flex; gap: 12rpx; align-items: center; }
+.rename-btn { margin: 0; padding: 12rpx 20rpx; border: 2rpx solid #174e2a; border-radius: 12rpx; background: transparent; color: #174e2a; font-size: 24rpx; }
+.rename-box { margin: 0 0 24rpx; padding: 20rpx; border-radius: 16rpx; background: #fffdf7; border: 2rpx solid #dedbd0; }
+.rename-box__input { min-height: 80rpx; padding: 0 18rpx; border: 2rpx solid #d9d6ca; border-radius: 12rpx; background: #faf7ee; font-size: 26rpx; }
+.rename-box__actions { display: flex; gap: 12rpx; margin-top: 14rpx; }
+.rename-box__actions button { flex: 1; }
 .harvest { margin: 0; padding: 15rpx 22rpx; border-radius: 12rpx; background: #d93a22; color: #fffdf7; font-size: 25rpx; font-weight: 700; }
 .stage-scroll { white-space: nowrap; }
 .stage { display: inline-flex; flex-direction: column; align-items: center; width: 126rpx; margin-right: 14rpx; padding: 14rpx 8rpx; border: 2rpx solid #dedbd0; border-radius: 14rpx; color: #6c7068; font-size: 21rpx; }
@@ -18,3 +24,15 @@
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12rpx; margin-top: 18rpx; }
 .choices button { display: flex; flex-direction: column; align-items: center; margin: 0; padding: 12rpx; border: 2rpx solid #cfd4c4; border-radius: 14rpx; background: #fffdf7; color: #174e2a; font-size: 23rpx; }
 .choices image { width: 120rpx; height: 110rpx; }
+.density--lower .tree-card__title { font-size: 34rpx; }
+.density--lower .tree-card__note { font-size: 25rpx; }
+.density--upper .tree-card__image { height: 480rpx; }
+.density--upper .tree-card__title { font-size: 29rpx; }
+.memorial-mask { position: fixed; inset: 0; z-index: 99; display: flex; align-items: center; justify-content: center; padding: 40rpx; background: rgba(23, 78, 42, 0.42); }
+.memorial-card { width: 100%; padding: 36rpx 28rpx; border: 2rpx solid #c8d4b7; border-radius: 24rpx; background: #fffdf7; text-align: center; }
+.memorial-card__eyebrow { color: #6c7068; font-size: 22rpx; letter-spacing: 2rpx; }
+.memorial-card__art { width: 260rpx; height: 260rpx; margin: 16rpx auto; }
+.memorial-card__title { color: #174e2a; font-family: "STKaiti", "KaiTi", serif; font-size: 40rpx; font-weight: 700; }
+.memorial-card__meta { margin-top: 10rpx; color: #5b6057; font-size: 23rpx; }
+.memorial-card__actions { display: flex; gap: 16rpx; margin-top: 28rpx; }
+.memorial-card__actions button { flex: 1; }

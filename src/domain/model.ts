@@ -126,11 +126,12 @@ export interface ChildGroupMembership extends MutableRecord {
 export interface Invitation extends MutableRecord {
   readonly organizationId: string;
   readonly groupId: string;
+  readonly familyId?: string;
   readonly codeHash: string;
   readonly createdByAccountId: string;
   readonly expiresAt: IsoInstant;
   readonly maxClaims: number;
-  readonly purpose: "GROUP_JOIN" | "ROSTER_CLAIM";
+  readonly purpose: "GROUP_JOIN" | "ROSTER_CLAIM" | "FAMILY_GUARDIAN";
   claimCount: number;
   status: "ACTIVE" | "EXPIRED" | "REVOKED" | "CONSUMED";
 }
@@ -383,6 +384,7 @@ export interface Wish extends MutableRecord {
   title: string;
   status: "ACTIVE" | "FULFILLED" | "ARCHIVED";
   fulfilledAt?: IsoInstant;
+  fulfillmentNote?: string;
 }
 
 export interface FruitWishLink extends BaseRecord {
@@ -400,7 +402,7 @@ export interface MediaAsset extends MutableRecord {
   readonly ownerScope: TenantScope;
   readonly uploaderAccountId: string;
   readonly purpose: "TASK_SOURCE" | "SUBMISSION_EVIDENCE" | "AVATAR";
-  readonly mimeType: "image/jpeg" | "image/png" | "image/webp";
+  readonly mimeType: "image/jpeg" | "image/png" | "image/webp" | "audio/mpeg" | "audio/aac";
   readonly byteSize: number;
   readonly storageKey: string;
   readonly visibleRoles: readonly string[];

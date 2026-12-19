@@ -2,10 +2,21 @@
   <view wx:if="{{loading}}" class="page-section">正在加载果园…</view>
   <view wx:elif="{{!ready}}" class="page-section">果园暂时无法加载，请检查网络后重试。<button bindtap="onShow">重新加载</button></view>
   <block wx:if="{{ready}}">
+  <view class="orchard-body {{densityClass}}">
   <view class="tree-card">
     <image class="tree-card__image" src="{{asset}}" mode="aspectFit" aria-label="我的果树" />
     <view class="tree-card__copy"><view class="tree-card__title">{{treeName}}</view><view class="tree-card__note">{{current}} / {{target}} 阳光 · {{stage}}</view></view>
-    <button wx:if="{{mature}}" class="harvest" bindtap="harvest">采摘果实</button>
+    <view class="tree-card__actions">
+      <button wx:if="{{treeId && !renaming}}" class="rename-btn" bindtap="beginRename">改名</button>
+      <button wx:if="{{mature}}" class="harvest" bindtap="harvest">采摘果实</button>
+    </view>
+  </view>
+  <view wx:if="{{renaming}}" class="rename-box">
+    <input class="rename-box__input" maxlength="20" value="{{renameInput}}" placeholder="给果树起个新名字（1-20字）" bindinput="editRename" />
+    <view class="rename-box__actions">
+      <button class="rename-btn" disabled="{{working}}" bindtap="cancelRename">取消</button>
+      <button class="harvest" loading="{{working}}" disabled="{{working}}" bindtap="saveRename">保存名字</button>
+    </view>
   </view>
   <view wx:if="{{selecting}}" class="select-next">
     <view class="page-title">选择下一棵果树</view>
@@ -24,6 +35,19 @@
   <view class="page-section">
     <view class="page-section__heading"><view><view class="page-title">水果图鉴</view><view class="page-subtitle">成熟并采摘后点亮</view></view><button class="text-link" bindtap="openGroup">查看共育树</button></view>
     <view class="collection"><view wx:for="{{collection}}" wx:key="name" class="fruit {{item.count === 0 ? 'fruit--locked' : ''}}"><image src="{{item.asset}}" mode="aspectFit" /><view>{{item.name}}</view><text>{{item.count > 0 ? '已收获 ' + item.count : '待解锁'}}</text></view></view>
+  </view>
+  </view>
+  <view wx:if="{{memorialCard}}" class="memorial-mask">
+    <view class="memorial-card">
+      <view class="memorial-card__eyebrow">成长果园 · 采摘纪念卡</view>
+      <image class="memorial-card__art" src="{{memorialCard.asset}}" mode="aspectFit" />
+      <view class="memorial-card__title">{{memorialCard.treeName}} 成熟啦！</view>
+      <view class="memorial-card__meta">{{memorialCard.nickname}} · {{memorialCard.date}} · 累计收获 {{memorialCard.totalFruits}} 个果实</view>
+      <view class="memorial-card__actions">
+        <button class="rename-btn" bindtap="closeMemorial">收好留念</button>
+        <button class="harvest" open-type="share">分享给家人</button>
+      </view>
+    </view>
   </view>
   </block>
 </app-shell>

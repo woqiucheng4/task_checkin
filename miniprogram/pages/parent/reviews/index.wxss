@@ -5,6 +5,7 @@
 .child { display: inline-flex; margin: 0 12rpx 0 0; padding: 10rpx 20rpx; border: 2rpx solid #d9d6ca; border-radius: 26rpx; background: #fffdf7; color: #62665f; font-size: 24rpx; line-height: 1.4; }
 .child text { margin-left: 8rpx; color: #d93a22; }
 .child--selected { border-color: #174e2a; background: #edf0dc; color: #174e2a; font-weight: 700; }
+.batch-btn { min-height: 88rpx; margin: 0 0 18rpx; border-radius: 14rpx; background: #174e2a; color: #fffdf7; font-size: 26rpx; font-weight: 600; }
 .review { width: 100%; margin: 0; padding: 26rpx 0; border-bottom: 2rpx solid #dedbd0; border-radius: 0; background: transparent; text-align: left; }
 .review__top, .review__bottom { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; }
 .source { padding: 3rpx 11rpx; border-radius: 6rpx; background: #edf0dc; color: #174e2a; font-size: 21rpx; }

@@ -1,5 +1,14 @@
 <app-shell title="我的班级" subtitle="教师和助教只管理被授权的分组" context-label="{{groups.length}} 个分组">
   <view wx:if="{{error}}" class="page-subtitle">{{error}}</view>
+  <view wx:if="{{canCreateGroup}}" class="create-bar">
+    <view class="create-bar__org">{{adminOrgName}} · 机构管理员</view>
+    <button class="text-link" bindtap="toggleCreateGroup">{{creatingGroup ? '收起' : '新建分组'}}</button>
+  </view>
+  <view wx:if="{{creatingGroup}}" class="create-form">
+    <input class="create-form__input" maxlength="40" value="{{newGroupName}}" placeholder="输入分组名称，如：三年级二班" bindinput="editNewGroupName" />
+    <picker range="{{groupTypes}}" range-key="label" value="{{groupTypeIndex}}" bindchange="editGroupType"><view class="create-form__input">{{groupTypes[groupTypeIndex].label}}</view></picker>
+    <button class="primary-button" loading="{{working}}" disabled="{{working}}" bindtap="createGroup">确认创建分组</button>
+  </view>
   <view class="group-tabs"><button wx:for="{{groups}}" wx:key="id" class="group-tab {{selected === item.id ? 'group-tab--selected' : ''}}" data-id="{{item.id}}" bindtap="selectGroup">{{item.name}}</button></view>
   <block wx:if="{{selected}}">
     <view class="group-head"><view><text>{{organizationName}}</text><view>{{groupName}}</view><text>{{memberCount}} 名有效成员</text></view><button bindtap="invite">邀请加入</button></view>

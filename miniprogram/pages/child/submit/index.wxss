@@ -7,7 +7,20 @@
 .field { margin-top: 30rpx; }
 .field__label { margin-bottom: 10rpx; color: #30342e; font-size: 26rpx; font-weight: 700; }
 .textarea { box-sizing: border-box; width: 100%; min-height: 220rpx; padding: 22rpx; border: 2rpx solid #d9d6ca; border-radius: 16rpx; background: #fffdf7; font-size: 26rpx; }
-.photo { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10rpx; overflow: hidden; width: 100%; height: 290rpx; margin: 0; border: 2rpx dashed #9aa693; border-radius: 16rpx; background: #f2f3e4; color: #174e2a; font-size: 24rpx; }
+.photo { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10rpx; overflow: hidden; width: 100%; height: 220rpx; margin: 0; border: 2rpx dashed #9aa693; border-radius: 16rpx; background: #f2f3e4; color: #174e2a; font-size: 24rpx; }
 .photo image { width: 100%; height: 100%; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14rpx; margin-bottom: 16rpx; }
+.photo-thumb { position: relative; height: 180rpx; border-radius: 12rpx; overflow: hidden; border: 2rpx solid #d9d6ca; }
+.photo-thumb image { width: 100%; height: 100%; }
+.photo-thumb__del { position: absolute; top: 6rpx; right: 6rpx; width: 44rpx; height: 44rpx; padding: 0; line-height: 44rpx; border-radius: 50%; background: rgba(32, 35, 30, 0.72); color: #fffdf7; font-size: 26rpx; }
+.audio-bar { display: flex; align-items: center; justify-content: space-between; padding: 18rpx 22rpx; border: 2rpx solid #c8d4b7; border-radius: 14rpx; background: #edf0dc; color: #174e2a; font-size: 25rpx; }
+.audio-bar__del { margin: 0; padding: 6rpx 18rpx; border: 2rpx solid #174e2a; border-radius: 10rpx; background: #fffdf7; color: #174e2a; font-size: 22rpx; }
 .protected { display: flex; align-items: center; gap: 10rpx; margin-top: 30rpx; color: #174e2a; font-size: 23rpx; }
 .primary { margin-top: 26rpx; border-radius: 14rpx; background: #d93a22; color: #fffdf7; font-size: 29rpx; font-weight: 700; }
+.ritual-mask { position: fixed; inset: 0; z-index: 99; display: flex; align-items: center; justify-content: center; padding: 48rpx; background: rgba(23, 78, 42, 0.32); }
+.ritual-card { width: 100%; padding: 40rpx 32rpx; border: 2rpx solid #c8d4b7; border-radius: 24rpx; background: #fffdf7; text-align: center; animation: ritual-pop 0.35s ease-out; }
+.ritual-card__art { width: 200rpx; height: 180rpx; }
+.ritual-card__title { margin-top: 12rpx; color: #174e2a; font-family: "STKaiti", "KaiTi", serif; font-size: 40rpx; font-weight: 700; }
+.ritual-card__note { margin-top: 8rpx; color: #5b6057; font-size: 24rpx; }
+@keyframes ritual-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ritual-card { animation: none; } }
