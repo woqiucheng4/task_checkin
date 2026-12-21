@@ -1,5 +1,10 @@
 import { showError } from "../../../services/session-runtime.js";
-import { uploadEvidence } from "../../../services/upload-evidence.js";
+import {
+  MAX_AUDIO_SECONDS,
+  readCompressedBase64,
+  uploadAudioEvidence,
+  uploadEvidence,
+} from "../../../services/upload-evidence.js";
 import {
   clientForChild,
   invalidateChangedChild,
@@ -23,6 +28,9 @@ Page({
     error: "",
     mediaAssetIds: [] as string[],
     previewImages: [] as string[],
+    audioAssetId: "",
+    audioSeconds: 0,
+    recording: false,
     mode: "CONFIRM",
     revision: false,
     submitting: false,
@@ -75,9 +83,10 @@ Page({
         count: 3 - mediaAssetIds.length,
         mediaType: ["image"],
         sourceType: ["album", "camera"],
+        sizeType: ["compressed"],
       });
       for (const file of selection.tempFiles.slice(0, 3 - mediaAssetIds.length)) {
-        const base64 = wx.getFileSystemManager().readFileSync(file.tempFilePath, "base64");
+        const base64 = await readCompressedBase64(file.tempFilePath);
         const mediaId = await uploadEvidence(client, assignmentId, base64);
         await requireCurrentChild(childId);
         mediaAssetIds.push(mediaId);
@@ -100,15 +109,66 @@ Page({
       previewImages: (this.data.previewImages as string[]).filter((_, i) => i !== index),
     });
   },
+  toggleRecord() {
+    if (!this.data.ready || this.data.uploading || this.data.submitting) return;
+    if (typeof wx === "undefined" || typeof wx.getRecorderManager !== "function") {
+      wx.showToast({ icon: "none", title: "当前环境暂不支持录音" });
+      return;
+    }
+    const recorder = wx.getRecorderManager();
+    if (this.data.recording) {
+      recorder.stop();
+      return;
+    }
+    const childId = String(this.data.selectedChildId);
+    const assignmentId = String(this.data.assignmentId);
+    const client = clientForChild(childId);
+    recorder.onStop(async (res) => {
+      this.setData({ recording: false, uploading: true });
+      try {
+        await requireCurrentChild(childId);
+        const base64 = wx.getFileSystemManager().readFileSync(res.tempFilePath, "base64");
+        const audioAssetId = await uploadAudioEvidence(client, assignmentId, base64, "mp3");
+        await requireCurrentChild(childId);
+        this.setData({
+          audioAssetId,
+          audioSeconds: Math.max(1, Math.min(MAX_AUDIO_SECONDS, Math.round(res.duration / 1000))),
+        });
+        wx.showToast({ icon: "success", title: "语音已上传" });
+      } catch (error) {
+        showError(error);
+        await invalidateChangedChild(this);
+      } finally {
+        this.setData({ uploading: false });
+      }
+    });
+    recorder.onError(() => {
+      this.setData({ recording: false });
+      wx.showToast({ icon: "none", title: "录音失败，请检查麦克风权限" });
+    });
+    this.setData({ recording: true });
+    recorder.start({
+      duration: MAX_AUDIO_SECONDS * 1000,
+      sampleRate: 16000,
+      numberOfChannels: 1,
+      encodeBitRate: 24000,
+      format: "mp3",
+    });
+  },
+  removeAudio() {
+    this.setData({ audioAssetId: "", audioSeconds: 0 });
+  },
   async submit() {
     if (!this.data.ready || this.data.submitting || this.data.uploading) return;
     const childId = String(this.data.selectedChildId);
     const assignmentId = String(this.data.assignmentId);
-    const mediaAssetIds = [...(this.data.mediaAssetIds as string[])];
-    if (mediaAssetIds.length > 3) {
+    const imageIds = [...(this.data.mediaAssetIds as string[])];
+    if (imageIds.length > 3) {
       wx.showToast({ icon: "none", title: "最多上传 3 张图片" });
       return;
     }
+    const audioId = String(this.data.audioAssetId || "");
+    const mediaAssetIds = [...imageIds, ...(audioId ? [audioId] : [])];
     const input = {
       assignmentId,
       mediaAssetIds,

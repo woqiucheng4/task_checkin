@@ -22,8 +22,22 @@ const APPLE_STAGE_ASSETS: Readonly<Record<string, string>> = {
   成熟采摘: "/assets/orchard/apple-mature.webp",
 };
 
-function treeAsset(status: string | undefined, stage: string | undefined): string {
-  if (status === "MATURE") return "/assets/orchard/apple-mature.webp";
+function treeAsset(
+  status: string | undefined,
+  stage: string | undefined,
+  catalogId?: string,
+  treeName?: string,
+): string {
+  if (status === "MATURE") {
+    const id = String(catalogId || "");
+    if (id.includes("pear") || String(treeName || "").includes("梨")) {
+      return "/assets/orchard/pear-mature.webp";
+    }
+    if (id.includes("orange") || String(treeName || "").includes("橙")) {
+      return "/assets/orchard/orange-mature.webp";
+    }
+    return "/assets/orchard/apple-mature.webp";
+  }
   return APPLE_STAGE_ASSETS[stage || ""] || "/assets/orchard/apple-seed.webp";
 }
 
@@ -74,6 +88,8 @@ async function load(page: MiniPageInstance) {
       asset: treeAsset(
         orchard.currentTree?.status,
         orchard.currentTree?.stage || home.currentTree?.stage,
+        orchard.currentTree?.catalogId,
+        orchard.currentTree?.name || home.currentTree?.name,
       ),
     });
   } catch (error) {
@@ -104,6 +120,13 @@ Page({
     mature: false,
     ready: false,
     working: false,
+    memorialCard: null as null | {
+      treeName: string;
+      nickname: string;
+      date: string;
+      totalFruits: number;
+      asset: string;
+    },
     lifetimeSunlight: 0,
     growthCards: [],
     fruits: [],
@@ -127,6 +150,9 @@ Page({
   },
   async harvest() {
     if (!this.data.ready || this.data.working || !this.data.treeId || !this.data.mature) return;
+    const harvestedName = String(this.data.treeName || "孩子的果树");
+    const harvestedAsset = String(this.data.asset || "/assets/orchard/apple-mature.webp");
+    const nickname = String(this.data.child || this.data.selectedName || "孩子");
     this.setData({ working: true });
     try {
       await childCommand(String(this.data.selectedChildId), "HARVEST_TREE", {
@@ -134,11 +160,38 @@ Page({
       });
       wx.showToast({ icon: "success", title: "已为孩子采摘果实" });
       await load(this);
+      const fruits = (this.data.fruits as { quantity?: number }[]) || [];
+      const totalFruits = fruits.reduce((sum, item) => sum + (item.quantity || 0), 0);
+      this.setData({
+        memorialCard: {
+          treeName: harvestedName,
+          nickname,
+          date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
+          totalFruits,
+          asset: harvestedAsset,
+        },
+      });
     } catch (error) {
       showError(error);
     } finally {
       this.setData({ working: false });
     }
+  },
+  closeMemorial() {
+    this.setData({ memorialCard: null });
+  },
+  onShareAppMessage() {
+    const card = this.data.memorialCard as { treeName: string; nickname: string } | null;
+    if (card) {
+      return {
+        title: `${card.nickname}收获了「${card.treeName}」，快来成长果园看看吧！`,
+        path: "/pages/bootstrap/index",
+      };
+    }
+    return {
+      title: "成长果园 · 每天一点成长",
+      path: "/pages/bootstrap/index",
+    };
   },
   async startNext(event: { currentTarget: { dataset: { catalogId?: string } } }) {
     const catalogId = event.currentTarget.dataset.catalogId;

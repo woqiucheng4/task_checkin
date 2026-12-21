@@ -19,7 +19,19 @@
   </view>
   <button class="tree-brief" bindtap="openOrchard"><image src="/assets/orchard/apple-seedling.webp" mode="aspectFit" /><view><view class="tree-brief__title">{{treeName}}</view><view class="tree-brief__note">{{current}} / {{target}} 阳光 · 查看{{selectedName}}的果园</view></view></button>
   <button class="text-link" bindtap="openGroups">为{{selectedName}}管理分组</button>
+  <view wx:if="{{!tasks.length && recommendedPack}}" class="pack-card">
+    <view class="pack-card__title">快速开始：{{recommendedPack.label}}</view>
+    <view class="pack-card__note">{{recommendedPack.subtitle}}（生成每日周期任务，随时可调整）</view>
+    <button class="primary-button" loading="{{applyingPack}}" disabled="{{applyingPack}}" bindtap="applyRecommendedPack">一键启用今日习惯包</button>
+  </view>
   <view class="page-section"><view class="page-section__heading"><view><view class="page-title">今天的任务</view><view class="page-subtitle">家庭和学习小组任务统一查看</view></view><button class="text-link" bindtap="createTask">布置任务</button></view><task-row wx:for="{{tasks}}" wx:key="assignmentId" item="{{item}}" bindactivate="openTask" /></view>
+  <view wx:if="{{growth}}" class="page-section">
+    <view class="page-section__heading"><view><view class="page-title">成长日历 · {{growth.monthLabel}}</view><view class="page-subtitle">{{growth.streakText}} · {{growth.weeklyHeadline}}</view></view></view>
+    <view class="calendar-grid">
+      <view wx:for="{{growth.days}}" wx:key="date" class="cal-day cal-day--{{item.status}} {{item.isToday ? 'cal-day--today' : ''}}">{{item.day}}</view>
+    </view>
+    <view class="cal-legend"><text class="cal-dot cal-dot--completed"></text>已完成<text class="cal-dot cal-dot--excused"></text>请假免除<text class="cal-dot cal-dot--pending"></text>待完成</view>
+  </view>
   </block>
   </block>
 </app-shell>

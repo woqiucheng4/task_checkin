@@ -1,29 +1,57 @@
-import { command, selectedFamily, showError } from "../../../services/session-runtime.js";
+import {
+  accountShell,
+  command,
+  selectedFamily,
+  showError,
+} from "../../../services/session-runtime.js";
 import type { InvitationService } from "../../../../src/application/invitation-service.js";
+
+function isFamilyInvite(kind: string, code: string): boolean {
+  return kind === "family" || code.startsWith("fam_invite");
+}
+
 async function preview(page: MiniPageInstance) {
   const code = String(page.data.code || "").trim();
-  const childId = String(page.data.childId || "");
-  if (!page.data.childValid || !childId) {
-    page.setData({ ready: false, consent: false, error: "请从家长分组页选择孩子后再核验邀请码" });
-    return;
-  }
+  const familyMode = isFamilyInvite(String(page.data.kind || ""), code);
   if (!code) {
     wx.showToast({ icon: "none", title: "请输入邀请码" });
     return;
   }
-  page.setData({ working: true, ready: false, consent: false, error: "" });
+  if (!familyMode) {
+    const childId = String(page.data.childId || "");
+    if (!page.data.childValid || !childId) {
+      page.setData({ ready: false, consent: false, error: "请从家长分组页选择孩子后再核验邀请码" });
+      return;
+    }
+  }
+  page.setData({ working: true, ready: false, consent: false, error: "", familyMode });
   try {
-    const result = await command<Awaited<ReturnType<InvitationService["preview"]>>>(
-      "PREVIEW_GROUP_INVITATION",
-      { code, childId },
-    );
-    page.setData({
-      code,
-      groupName: result.groupName,
-      organizationName: result.organizationName,
-      expiresAt: result.expiresAt,
-      ready: true,
-    });
+    if (familyMode) {
+      const result = await command<
+        Awaited<ReturnType<InvitationService["previewFamilyInvitation"]>>
+      >("PREVIEW_FAMILY_INVITATION", { code });
+      page.setData({
+        code,
+        familyName: result.familyName,
+        childCount: result.childCount,
+        disclosureNote: result.disclosureNote,
+        expiresAt: result.expiresAt,
+        ready: true,
+      });
+    } else {
+      const childId = String(page.data.childId || "");
+      const result = await command<Awaited<ReturnType<InvitationService["preview"]>>>(
+        "PREVIEW_GROUP_INVITATION",
+        { code, childId },
+      );
+      page.setData({
+        code,
+        groupName: result.groupName,
+        organizationName: result.organizationName,
+        expiresAt: result.expiresAt,
+        ready: true,
+      });
+    }
   } catch (error) {
     page.setData({ error: error instanceof Error ? error.message : "邀请核验失败" });
     showError(error);
@@ -33,12 +61,17 @@ async function preview(page: MiniPageInstance) {
 }
 Page({
   data: {
+    kind: "group",
+    familyMode: false,
     code: "",
     ready: false,
     consent: false,
     working: false,
     groupName: "",
     organizationName: "",
+    familyName: "",
+    childCount: 0,
+    disclosureNote: "",
     expiresAt: "",
     nickname: "",
     childId: "",
@@ -46,8 +79,19 @@ Page({
     pendingApproval: false,
     error: "",
   },
-  async onLoad(query: { code?: string; childId?: string }) {
+  async onLoad(query: { code?: string; childId?: string; kind?: string }) {
+    const kind = query.kind === "family" ? "family" : "group";
+    const decodedCode = query.code ? decodeURIComponent(query.code) : "";
+    const familyMode = isFamilyInvite(kind, decodedCode);
+    this.setData({ kind, familyMode });
     try {
+      if (familyMode) {
+        if (decodedCode) {
+          this.setData({ code: decodedCode });
+          await preview(this);
+        }
+        return;
+      }
       const family = await selectedFamily();
       const child = family.children.find((item) => item.id === query.childId);
       if (!child) {
@@ -58,8 +102,8 @@ Page({
         return;
       }
       this.setData({ childId: child.id, childValid: true, nickname: child.nickname });
-      if (query.code) {
-        this.setData({ code: query.code });
+      if (decodedCode) {
+        this.setData({ code: decodedCode });
         await preview(this);
       }
     } catch (error) {
@@ -81,14 +125,22 @@ Page({
     if (!this.data.working) await preview(this);
   },
   async confirmJoin() {
-    if (
-      this.data.working ||
-      !this.data.childValid ||
-      !this.data.childId ||
-      !this.data.ready ||
-      !this.data.consent
-    )
+    if (this.data.working || !this.data.ready || !this.data.consent) return;
+    if (this.data.familyMode) {
+      this.setData({ working: true });
+      try {
+        await command("CLAIM_FAMILY_INVITATION", { code: this.data.code });
+        if (typeof accountShell === "function") await accountShell(true);
+        wx.showToast({ icon: "success", title: "已加入家庭" });
+        wx.redirectTo({ url: "/pages/parent/home/index" });
+      } catch (error) {
+        showError(error);
+      } finally {
+        this.setData({ working: false });
+      }
       return;
+    }
+    if (!this.data.childValid || !this.data.childId) return;
     this.setData({ working: true });
     try {
       await command("CLAIM_INVITATION", {

@@ -1,7 +1,10 @@
 <view class="page">
  <view class="source">分组学习审核</view><view class="title">{{title}}</view><view class="meta">{{childLabel}} · {{submittedAt}}</view>
  <view class="evidence"><view><view>最新提交内容</view><text>{{submissionText}}</text></view></view>
- <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="widthFix" style="width:100%;margin-top:20rpx;" />
+ <button wx:if="{{mediaCount > 0 && !mediaLoaded}}" class="revise" loading="{{mediaLoading}}" disabled="{{mediaLoading}}" bindtap="viewPhotos">查看作业照片/语音（{{mediaCount}} 份）</button>
+ <view wx:if="{{mediaLoaded && expiredCount > 0}}" class="meta">部分或全部媒体已按 15 天保留期自动清理</view>
+ <button wx:for="{{audios}}" wx:key="*this" class="revise" data-url="{{item}}" bindtap="playAudio">{{playingAudio === item ? '正在播放语音…' : '点击播放孩子语音'}}</button>
+ <image wx:for="{{images}}" wx:key="*this" src="{{item}}" mode="widthFix" style="width:100%;margin-top:20rpx;" data-url="{{item}}" bindtap="previewPhoto" />
  <view wx:if="{{canReview}}" class="field"><view>本次学习评价</view><textarea maxlength="200" placeholder="写下肯定或具体订正建议" bindinput="editNote" /></view>
  <view class="separation"><t-icon name="info-circle" size="36rpx" color="#246397" /><text>教师不会直接发放家庭奖励，阳光由家长确认。</text></view>
  <button wx:if="{{canReview}}" class="approve" loading="{{working}}" disabled="{{working}}" bindtap="approve">学习评价通过</button><button wx:if="{{canReview}}" class="revise" disabled="{{working}}" bindtap="revise">需要继续订正</button>

@@ -6,6 +6,7 @@ import {
   selectedFamily,
   showError,
 } from "../../../services/session-runtime.js";
+import { requestParentSubscription } from "../../../services/subscription.js";
 import { uploadAccountAvatar } from "../../../services/upload-account-avatar.js";
 import type { PresentationService } from "../../../../src/application/presentation-service.js";
 
@@ -32,7 +33,10 @@ Page({
     memberCount: 0,
     members: [],
     rewards: {},
+    isAdmin: false,
     roleLabel: "",
+    familyInviteCode: "",
+    creatingInvite: false,
     accountNickname: "",
     accountAvatarUrl: "",
     pendingAccountAvatarUrl: "",
@@ -62,6 +66,7 @@ Page({
           label: member.role === "FAMILY_ADMIN" ? "家庭管理员" : "监护人",
         })),
         rewards: view.defaultRewards,
+        isAdmin: view.role === "FAMILY_ADMIN",
         roleLabel: view.role === "FAMILY_ADMIN" ? "家庭管理员" : "监护人",
         accountNickname: shell.account.displayName || "",
         accountAvatarUrl: avatar.downloadUrl || "",
@@ -163,9 +168,58 @@ Page({
   openRoles() {
     navigate("/pages/shared/role-switcher/index");
   },
-  toggleNotifications(event: { readonly detail: { readonly value: boolean } }) {
-    this.setData({ notifications: event.detail.value });
-    wx.setStorageSync("task_checkin_notification_preference", event.detail.value);
+  async createFamilyInvite() {
+    if (this.data.creatingInvite || !this.data.familyId) return;
+    this.setData({ creatingInvite: true });
+    try {
+      const created = await command<{ code: string }>("CREATE_FAMILY_INVITATION", {
+        familyId: String(this.data.familyId),
+        expiresAt: new Date(Date.now() + 72 * 3600000).toISOString(),
+        maxClaims: 5,
+      });
+      this.setData({ familyInviteCode: created.code });
+      wx.showToast({ icon: "success", title: "家庭邀请已生成" });
+    } catch (error) {
+      showError(error);
+    } finally {
+      this.setData({ creatingInvite: false });
+    }
+  },
+  onShareAppMessage() {
+    const code = String(this.data.familyInviteCode || "");
+    if (code) {
+      return {
+        title: `邀请你加入「${this.data.familyName || "我们的家庭"}」，一起陪伴孩子成长`,
+        path: `/pages/shared/invitation/index?kind=family&code=${encodeURIComponent(code)}`,
+      };
+    }
+    return {
+      title: "成长果园 · 每天一点成长",
+      path: "/pages/bootstrap/index",
+    };
+  },
+  async toggleNotifications(event: { readonly detail: { readonly value: boolean } }) {
+    const enabled = event.detail.value === true;
+    if (!enabled) {
+      this.setData({ notifications: false });
+      wx.setStorageSync("task_checkin_notification_preference", false);
+      return;
+    }
+    try {
+      const outcome = await requestParentSubscription();
+      const active = outcome.status !== "REJECTED";
+      this.setData({ notifications: active });
+      if (outcome.status === "UNCONFIGURED") {
+        wx.showToast({ icon: "none", title: "偏好已保存，订阅模板上线后自动生效" });
+      } else if (outcome.status === "ACCEPTED") {
+        wx.showToast({ icon: "success", title: "已开启家长提醒" });
+      } else {
+        wx.showToast({ icon: "none", title: "未授予订阅消息权限" });
+      }
+    } catch (error) {
+      this.setData({ notifications: false });
+      showError(error);
+    }
   },
 });
 

@@ -67,7 +67,39 @@ declare const wx: {
     readonly count: number;
     readonly mediaType: readonly ("image" | "video")[];
     readonly sourceType: readonly ("album" | "camera")[];
+    readonly sizeType?: readonly ("original" | "compressed")[];
   }): Promise<{ readonly tempFiles: readonly { readonly tempFilePath: string }[] }>;
+  compressImage?(input: {
+    readonly src: string;
+    readonly quality?: number;
+    readonly compressedWidth?: number;
+  }): Promise<{ readonly tempFilePath: string }>;
+  previewImage?(input: { readonly urls: readonly string[]; readonly current?: string }): void;
+  requestSubscribeMessage?(input: {
+    readonly tmplIds: readonly string[];
+  }): Promise<Readonly<Record<string, string>>>;
+  getRecorderManager?(): {
+    start(options: {
+      readonly duration: number;
+      readonly sampleRate: number;
+      readonly numberOfChannels: number;
+      readonly encodeBitRate: number;
+      readonly format: "mp3" | "aac";
+    }): void;
+    stop(): void;
+    onStop(
+      callback: (res: { readonly tempFilePath: string; readonly duration: number }) => void,
+    ): void;
+    onError(callback: (res: { readonly errMsg?: string }) => void): void;
+  };
+  createInnerAudioContext?(): {
+    src: string;
+    play(): void;
+    stop(): void;
+    destroy(): void;
+    onEnded(callback: () => void): void;
+    onError(callback: (err: unknown) => void): void;
+  };
   navigateBack(input?: { readonly delta?: number; readonly fail?: () => void }): void;
   navigateTo(input: { readonly url: string }): void;
   redirectTo(input: { readonly url: string }): void;

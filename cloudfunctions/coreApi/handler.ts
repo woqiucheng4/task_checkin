@@ -7,8 +7,34 @@ interface WxRuntimeContext {
   readonly FROM_OPENID?: string;
 }
 
+interface CloudBaseTimerEvent {
+  readonly Type?: string;
+  readonly TriggerName?: string;
+  readonly Time?: string;
+}
+
 type WxContextReader = () => WxRuntimeContext;
 type CallerAppIdPolicy = (appId: string) => boolean;
+
+const CLEANUP_TRIGGER_NAME = "cleanupExpiredMedia";
+const SYSTEM_TIMER_OPEN_ID = "system:timer:cleanup-expired-media";
+
+function isCleanupTimerEvent(
+  event: unknown,
+  runtime: WxRuntimeContext,
+): event is CloudBaseTimerEvent {
+  if (
+    runtime.OPENID !== undefined ||
+    runtime.FROM_OPENID !== undefined ||
+    runtime.APPID !== undefined ||
+    runtime.FROM_APPID !== undefined
+  ) {
+    return false;
+  }
+  if (typeof event !== "object" || event === null) return false;
+  const candidate = event as CloudBaseTimerEvent;
+  return candidate.Type === "Timer" && candidate.TriggerName === CLEANUP_TRIGGER_NAME;
+}
 
 export function createCloudFunctionHandler(
   api: CoreApi,
@@ -18,6 +44,32 @@ export function createCloudFunctionHandler(
 ): (event: unknown, context: unknown) => Promise<unknown> {
   return async (event, _context) => {
     const runtime = getWxContext();
+    if (isCleanupTimerEvent(event, runtime)) {
+      const rawStamp =
+        typeof event.Time === "string" && event.Time.trim() ? event.Time.trim() : `${Date.now()}`;
+      const stamp = rawStamp.replace(/[^A-Za-z0-9-]/g, "-");
+      const systemAuth: CoreAuthContext = {
+        openId: SYSTEM_TIMER_OPEN_ID,
+        isPlatformOperator: true,
+      };
+      await api.handle(
+        {
+          action: "BOOTSTRAP_ACCOUNT",
+          requestId: `timer-bootstrap-${stamp}`,
+          payload: {},
+        },
+        systemAuth,
+      );
+      return api.handle(
+        {
+          action: "DELETE_EXPIRED_MEDIA",
+          requestId: `timer-cleanup-${stamp}`,
+          actor: { mode: "PLATFORM" },
+          payload: {},
+        },
+        systemAuth,
+      );
+    }
     const shared = runtime.FROM_APPID !== undefined || runtime.FROM_OPENID !== undefined;
     const callerAppId = (shared ? runtime.FROM_APPID : runtime.APPID) ?? "";
     const openId = (shared ? runtime.FROM_OPENID : runtime.OPENID) ?? "";

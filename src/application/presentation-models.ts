@@ -106,6 +106,8 @@ export interface FamilyReviewQueueItemView {
   readonly childLabel: string;
   readonly title: string;
   readonly source: TaskSource;
+  readonly submissionMode: SubmissionMode;
+  readonly mediaCount: number;
   readonly submittedAt?: string;
   readonly academicState: AcademicReviewState;
   readonly rewardState: RewardState;

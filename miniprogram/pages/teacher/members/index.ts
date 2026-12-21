@@ -79,4 +79,17 @@ Page({
       this.setData({ working: false });
     }
   },
+  onShareAppMessage() {
+    const code = String(this.data.inviteCode || "");
+    if (code) {
+      return {
+        title: `邀请加入「${this.data.groupName || "共育分组"}」`,
+        path: `/pages/shared/invitation/index?code=${encodeURIComponent(code)}`,
+      };
+    }
+    return {
+      title: "成长果园 · 家校共育",
+      path: "/pages/bootstrap/index",
+    };
+  },
 });

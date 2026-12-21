@@ -75,6 +75,194 @@ export class InvitationService {
     return { ...invitation, code };
   }
 
+  async createFamilyInvitation(
+    actor: ActorContext,
+    input: RequestBase & {
+      readonly familyId: string;
+      readonly expiresAt: string;
+      readonly maxClaims?: number;
+    },
+  ): Promise<CreatedInvitation> {
+    requireRequestId(input.requestId);
+    await this.policy.requireFamilyRole(actor, input.familyId, ["FAMILY_ADMIN"]);
+    const family = await this.dependencies.repository.read("families", input.familyId);
+    if (family?.status !== "ACTIVE") {
+      throw new DomainError("NOT_FOUND", "家庭不存在或已停用");
+    }
+    if (Date.parse(input.expiresAt) <= Date.parse(this.dependencies.clock.now())) {
+      throw new DomainError("INVALID_INPUT", "邀请码有效期必须晚于当前时间");
+    }
+    const maxClaims = input.maxClaims ?? 5;
+    if (!Number.isInteger(maxClaims) || maxClaims < 1 || maxClaims > 20) {
+      throw new DomainError("INVALID_INPUT", "家庭邀请码可使用次数必须是 1 至 20");
+    }
+    const code = this.dependencies.ids.next("fam_invite");
+    const now = this.dependencies.clock.now();
+    const invitation: Invitation = {
+      id: this.dependencies.ids.next("invitation"),
+      claimCount: 0,
+      codeHash: hashCode(code),
+      createdAt: now,
+      createdByAccountId: actor.accountId,
+      expiresAt: input.expiresAt,
+      familyId: family.id,
+      groupId: "",
+      maxClaims,
+      organizationId: "",
+      purpose: "FAMILY_GUARDIAN",
+      status: "ACTIVE",
+      updatedAt: now,
+    };
+    await this.dependencies.repository.transaction(async (tx) => {
+      await tx.insert("invitations", invitation);
+      await this.audit(
+        tx,
+        actor,
+        input.requestId,
+        "FAMILY_INVITATION_CREATED",
+        { kind: "FAMILY", familyId: family.id },
+        invitation.id,
+      );
+    });
+    return { ...invitation, code };
+  }
+
+  async previewFamilyInvitation(actor: ActorContext, code: string) {
+    if (actor.mode !== "ACCOUNT") {
+      throw new DomainError("FORBIDDEN", "只有成人监护人可以核验家庭邀请");
+    }
+    const invitation = (
+      await this.dependencies.repository.query("invitations", {
+        codeHash: hashCode(code.trim()),
+      })
+    )[0];
+    if (
+      invitation === undefined ||
+      invitation.purpose !== "FAMILY_GUARDIAN" ||
+      !invitation.familyId
+    ) {
+      throw new DomainError("NOT_FOUND", "家庭邀请码无效");
+    }
+    if (
+      invitation.status !== "ACTIVE" ||
+      Date.parse(invitation.expiresAt) <= Date.parse(this.dependencies.clock.now())
+    ) {
+      throw new DomainError("CONFLICT", "家庭邀请码已过期或失效");
+    }
+    if (invitation.claimCount >= invitation.maxClaims) {
+      throw new DomainError("CONFLICT", "家庭邀请码已达使用上限");
+    }
+    const family = await this.dependencies.repository.read("families", invitation.familyId);
+    if (family?.status !== "ACTIVE") {
+      throw new DomainError("NOT_FOUND", "家庭不存在或已停用");
+    }
+    const links = await this.dependencies.repository.query("guardianLinks", {
+      familyId: family.id,
+      status: "ACTIVE",
+    });
+    const childIds = [...new Set(links.map((link) => link.childId))];
+    return {
+      familyId: family.id,
+      familyName: family.name,
+      childCount: childIds.length,
+      expiresAt: invitation.expiresAt,
+      disclosureNote: "加入后可作为家庭监护人查看并确认孩子任务，与家庭管理员协同管理",
+    };
+  }
+
+  async claimFamilyInvitation(
+    actor: ActorContext,
+    input: RequestBase & { readonly code: string },
+  ): Promise<{
+    readonly familyId: string;
+    readonly familyName: string;
+    readonly role: "GUARDIAN" | "FAMILY_ADMIN";
+  }> {
+    requireRequestId(input.requestId);
+    if (actor.mode !== "ACCOUNT") {
+      throw new DomainError("FORBIDDEN", "只有成人监护人可以加入家庭");
+    }
+    const invitation = (
+      await this.dependencies.repository.query("invitations", {
+        codeHash: hashCode(input.code.trim()),
+      })
+    )[0];
+    if (
+      invitation === undefined ||
+      invitation.purpose !== "FAMILY_GUARDIAN" ||
+      !invitation.familyId
+    ) {
+      throw new DomainError("NOT_FOUND", "家庭邀请码无效");
+    }
+    if (
+      invitation.status !== "ACTIVE" ||
+      Date.parse(invitation.expiresAt) <= Date.parse(this.dependencies.clock.now())
+    ) {
+      throw new DomainError("CONFLICT", "家庭邀请码已过期或失效");
+    }
+    if (invitation.claimCount >= invitation.maxClaims) {
+      throw new DomainError("CONFLICT", "家庭邀请码已达使用上限");
+    }
+    const family = await this.dependencies.repository.read("families", invitation.familyId);
+    if (family?.status !== "ACTIVE") {
+      throw new DomainError("NOT_FOUND", "家庭不存在或已停用");
+    }
+    const existingMember = (
+      await this.dependencies.repository.query("familyMembers", {
+        accountId: actor.accountId,
+        familyId: family.id,
+        status: "ACTIVE",
+      })
+    )[0];
+    if (existingMember !== undefined) {
+      return { familyId: family.id, familyName: family.name, role: existingMember.role };
+    }
+    const links = await this.dependencies.repository.query("guardianLinks", {
+      familyId: family.id,
+      status: "ACTIVE",
+    });
+    const childIds = [...new Set(links.map((link) => link.childId))];
+    const now = this.dependencies.clock.now();
+    await this.dependencies.repository.transaction(async (tx) => {
+      await tx.insert("familyMembers", {
+        id: this.dependencies.ids.next("family_member"),
+        accountId: actor.accountId,
+        createdAt: now,
+        familyId: family.id,
+        role: "GUARDIAN",
+        status: "ACTIVE",
+        updatedAt: now,
+      });
+      for (const childId of childIds) {
+        await tx.insert("guardianLinks", {
+          id: this.dependencies.ids.next("guardian_link"),
+          accountId: actor.accountId,
+          childId,
+          createdAt: now,
+          familyId: family.id,
+          role: "GUARDIAN",
+          status: "ACTIVE",
+          updatedAt: now,
+        });
+      }
+      const nextCount = invitation.claimCount + 1;
+      await tx.update("invitations", invitation.id, {
+        claimCount: nextCount,
+        status: nextCount >= invitation.maxClaims ? "CONSUMED" : "ACTIVE",
+        updatedAt: now,
+      });
+      await this.audit(
+        tx,
+        actor,
+        input.requestId,
+        "FAMILY_GUARDIAN_JOINED",
+        { kind: "FAMILY", familyId: family.id },
+        invitation.id,
+      );
+    });
+    return { familyId: family.id, familyName: family.name, role: "GUARDIAN" };
+  }
+
   async claimInvitation(
     actor: ActorContext,
     input: RequestBase & {

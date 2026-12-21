@@ -488,7 +488,7 @@ describe("parent-operated child workflows", () => {
         assignmentId: "assignment-child-a",
         childId: "child-a",
         purpose: "SUBMISSION_EVIDENCE",
-        retentionDays: 90,
+        retentionDays: 15,
       }),
       { mode: "ACCOUNT" },
     );
@@ -613,6 +613,12 @@ describe("parent-operated child workflows", () => {
     );
     const detail = await pageAt("review-detail");
     await detail.onLoad({ id: "assignment-child-a", childId: "child-a" });
+    expect(cloud.execute).not.toHaveBeenCalledWith(
+      "READ_MEDIA_ASSET",
+      expect.anything(),
+      expect.anything(),
+    );
+    await (detail as unknown as { viewPhotos(): Promise<void> }).viewPhotos();
     expect(cloud.execute).toHaveBeenCalledWith(
       "READ_MEDIA_ASSET",
       { assetId: "evidence-a", childId: "child-a" },

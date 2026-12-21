@@ -7,6 +7,18 @@
     <view wx:if="{{!treeId}}" class="page-section"><view>为{{selectedName}}选择果树</view><button wx:for="{{catalogs}}" wx:key="id" data-catalog-id="{{item.id}}" loading="{{working}}" disabled="{{working}}" bindtap="startNext">种下{{item.name}}</button></view>
     <view class="growth-card"><image src="/assets/orchard/scene-watering.webp" mode="aspectFit" /><view><view>累计成长阳光</view><text>{{lifetimeSunlight}} 阳光</text></view></view>
     <view class="page-section"><view class="page-section__heading"><view><view class="page-title">收获记录</view><view class="page-subtitle">每次采摘的成长纪念</view></view></view><view wx:if="{{!growthCards.length}}" class="page-subtitle">还没有采摘记录，和孩子一起培育第一棵树吧。</view><view wx:for="{{growthCards}}" wx:key="id" class="record"><text>{{item.date}}</text><view><view>{{item.title}}</view><text>已采摘</text></view></view></view>
+    <view wx:if="{{memorialCard}}" class="memorial-mask">
+      <view class="memorial-card">
+        <view class="memorial-card__eyebrow">成长果园 · 采摘纪念卡</view>
+        <image class="memorial-card__art" src="{{memorialCard.asset}}" mode="aspectFit" />
+        <view class="memorial-card__title">{{memorialCard.treeName}} 成熟啦！</view>
+        <view class="memorial-card__meta">{{memorialCard.nickname}} · {{memorialCard.date}} · 累计收获 {{memorialCard.totalFruits}} 个果实</view>
+        <view class="memorial-card__actions">
+          <button class="secondary-button" bindtap="closeMemorial">收好留念</button>
+          <button class="primary-button" open-type="share">分享给家人</button>
+        </view>
+      </view>
+    </view>
   </block>
 </app-shell>
 <bottom-nav items="{{navigation}}" bindnavigate="navigateTab" />

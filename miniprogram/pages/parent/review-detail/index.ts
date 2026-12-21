@@ -1,3 +1,4 @@
+import { loadMediaUrls } from "../../../services/media-viewer.js";
 import { showError } from "../../../services/session-runtime.js";
 import {
   childCommand,
@@ -6,6 +7,16 @@ import {
   openSelection,
   requireCurrentChild,
 } from "../child-context.js";
+
+const TASK_STATE_LABELS: Record<string, string> = {
+  PENDING: "待提交",
+  SUBMITTED: "待确认",
+  APPROVED: "已完成",
+  REVISION_REQUIRED: "需订正",
+  EXCUSED: "已免除",
+  EXPIRED: "已过期",
+  CANCELLED: "已取消",
+};
 
 async function review(page: MiniPageInstance, decision: string) {
   if (page.data.working || !page.data.ready || !page.data.canReview) return;
@@ -45,10 +56,18 @@ Page({
     title: "",
     childLabel: "",
     state: "",
+    stateLabel: "",
     working: false,
     canReview: false,
     submissionText: "",
-    images: [],
+    mediaAssetIds: [] as string[],
+    mediaCount: 0,
+    mediaLoaded: false,
+    mediaLoading: false,
+    expiredCount: 0,
+    images: [] as string[],
+    audios: [] as string[],
+    playingAudio: "",
     academicLabel: "",
   },
   async onLoad(query: { id?: string; childId?: string }) {
@@ -56,14 +75,7 @@ Page({
       const task = await loadAssignment(this, query);
       if (!task) return;
       const childId = String(this.data.selectedChildId);
-      const images = await Promise.all(
-        (task.submission?.mediaAssetIds ?? []).map(async (assetId) => {
-          const asset = await childCommand<{ downloadUrl?: string }>(childId, "READ_MEDIA_ASSET", {
-            assetId,
-          });
-          return asset.downloadUrl || "";
-        }),
-      );
+      const mediaAssetIds = [...(task.submission?.mediaAssetIds ?? [])];
       await requireCurrentChild(childId);
       this.setData({
         ready: true,
@@ -71,9 +83,15 @@ Page({
         childLabel: task.childLabel,
         source: task.source,
         state: task.taskState,
+        stateLabel: TASK_STATE_LABELS[task.taskState] || task.taskState,
         submissionText:
           task.submission?.text || (task.submission ? "孩子已确认完成" : "孩子尚未提交"),
-        images: images.filter(Boolean),
+        mediaAssetIds,
+        mediaCount: mediaAssetIds.length,
+        mediaLoaded: false,
+        expiredCount: 0,
+        images: [],
+        audios: [],
         canReview:
           task.source === "FAMILY" &&
           task.taskState === "SUBMITTED" &&
@@ -100,6 +118,63 @@ Page({
     } finally {
       this.setData({ loading: false });
     }
+  },
+  async viewPhotos() {
+    if (this.data.mediaLoading || !this.data.ready) return;
+    const assetIds = (this.data.mediaAssetIds as string[]) || [];
+    if (!assetIds.length) return;
+    const childId = String(this.data.selectedChildId);
+    this.setData({ mediaLoading: true });
+    try {
+      const { urls, audioUrls, expiredCount } = await loadMediaUrls(assetIds, (assetId) =>
+        childCommand<{ downloadUrl?: string; mimeType?: string }>(childId, "READ_MEDIA_ASSET", {
+          assetId,
+        }),
+      );
+      await requireCurrentChild(childId);
+      this.setData({
+        images: [...urls],
+        audios: [...audioUrls],
+        mediaLoaded: true,
+        expiredCount,
+      });
+      const first = urls[0];
+      if (first && typeof wx !== "undefined" && typeof wx.previewImage === "function") {
+        wx.previewImage({ urls, current: first });
+      }
+    } catch (error) {
+      showError(error);
+      await invalidateChangedChild(this);
+    } finally {
+      this.setData({ mediaLoading: false });
+    }
+  },
+  previewPhoto(event: { currentTarget: { dataset: { url?: string } } }) {
+    const urls = (this.data.images as string[]) || [];
+    const current = event.currentTarget.dataset.url || urls[0];
+    if (current && typeof wx !== "undefined" && typeof wx.previewImage === "function") {
+      wx.previewImage({ urls, current });
+    }
+  },
+  playAudio(event: { currentTarget: { dataset: { url?: string } } }) {
+    const url = event.currentTarget.dataset.url;
+    if (!url || typeof wx === "undefined" || typeof wx.createInnerAudioContext !== "function") {
+      wx.showToast({ icon: "none", title: "当前环境暂不支持语音播放" });
+      return;
+    }
+    const audio = wx.createInnerAudioContext();
+    audio.src = url;
+    this.setData({ playingAudio: url });
+    audio.onEnded(() => {
+      this.setData({ playingAudio: "" });
+      audio.destroy();
+    });
+    audio.onError(() => {
+      this.setData({ playingAudio: "" });
+      audio.destroy();
+      wx.showToast({ icon: "none", title: "语音播放失败" });
+    });
+    audio.play();
   },
   async onShow() {
     if (this.data.ready) await invalidateChangedChild(this);

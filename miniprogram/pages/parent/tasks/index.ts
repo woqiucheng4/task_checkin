@@ -3,7 +3,14 @@ import type {
   PresentationTaskItemView,
 } from "../../../../src/application/presentation-models.js";
 import { buildNavigation, buildParentTaskRow } from "../../../presentation/page-models.js";
-import { dashboard, selectChild, showError, today } from "../../../services/session-runtime.js";
+import {
+  command,
+  dashboard,
+  selectChild,
+  selectedFamily,
+  showError,
+  today,
+} from "../../../services/session-runtime.js";
 import {
   childCommand,
   childSelection,
@@ -13,12 +20,42 @@ import {
   taskPath,
 } from "../child-context.js";
 
+function dateOf(item: PresentationTaskItemView): string {
+  const raw = item.startsAt || item.dueAt || "";
+  const ts = Date.parse(raw);
+  if (!Number.isNaN(ts)) return new Date(ts + 8 * 3600000).toISOString().slice(0, 10);
+  return raw.slice(0, 10);
+}
+
+function yesterdayOf(todayDate: string): string {
+  return new Date(Date.parse(`${todayDate}T00:00:00.000Z`) - 86400000).toISOString().slice(0, 10);
+}
+
+function findYesterdayFamilyTasks(
+  items: readonly PresentationTaskItemView[],
+  todayDate: string,
+): PresentationTaskItemView[] {
+  const yesterday = yesterdayOf(todayDate);
+  const todayTitles = new Set(
+    items.filter((item) => dateOf(item) === todayDate).map((item) => item.title.trim()),
+  );
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (item.source !== "FAMILY" || dateOf(item) !== yesterday) return false;
+    const key = item.title.trim();
+    if (!key || todayTitles.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 async function load(page: MiniPageInstance) {
   page.setData({
     loading: true,
     error: "",
     tasks: [],
     allTasks: [],
+    yesterdayCount: 0,
     selectedChildId: "",
     selectionRequired: true,
   });
@@ -26,12 +63,18 @@ async function load(page: MiniPageInstance) {
     const view = await dashboard();
     page.setData(childSelection(view));
     if (view.selectionRequired) return;
+    const currentDate = today();
     const result = await childCommand<ParentTaskCenterView>(
       view.selectedChild.id,
       "GET_PARENT_TASK_CENTER",
     );
     await requireCurrentChild(view.selectedChild.id);
-    page.setData({ allTasks: result.items });
+    const reusable = findYesterdayFamilyTasks(result.items, currentDate);
+    page.setData({
+      allTasks: result.items,
+      date: currentDate,
+      yesterdayCount: reusable.length,
+    });
     display(page, String(page.data.filter));
   } catch (error) {
     page.setData({ error: error instanceof Error ? error.message : "加载失败" });
@@ -47,6 +90,8 @@ Page({
     navigation: buildNavigation("parent", "tasks"),
     tasks: [],
     allTasks: [],
+    yesterdayCount: 0,
+    reusing: false,
     children: [],
     selectedChildId: "",
     selectedName: "",
@@ -59,6 +104,49 @@ Page({
   },
   async onShow() {
     await load(this);
+  },
+  async reuseYesterday() {
+    if (this.data.reusing || this.data.selectionRequired || !this.data.selectedChildId) return;
+    const currentDate = today();
+    const candidates = findYesterdayFamilyTasks(
+      (this.data.allTasks as PresentationTaskItemView[]) || [],
+      currentDate,
+    );
+    if (!candidates.length) {
+      wx.showToast({ icon: "none", title: "昨日没有可复制的家庭任务" });
+      return;
+    }
+    this.setData({ reusing: true });
+    try {
+      const family = await selectedFamily();
+      const childId = String(this.data.selectedChildId);
+      let created = 0;
+      for (const task of candidates) {
+        await command("PUBLISH_FAMILY_TASK", {
+          allowLateSubmission: true,
+          category: task.category,
+          childIds: [childId],
+          ...(task.description ? { description: task.description } : {}),
+          dueAt: new Date(`${currentDate}T23:59:00+08:00`).toISOString(),
+          estimatedMinutes: 15,
+          familyId: family.id,
+          importance: task.importance,
+          occurrenceDate: currentDate,
+          requiresAcademicReview: false,
+          schedule: { kind: "ONCE", date: currentDate },
+          startsAt: new Date(`${currentDate}T00:00:00+08:00`).toISOString(),
+          submissionMode: task.submissionMode,
+          title: task.title,
+        });
+        created += 1;
+      }
+      wx.showToast({ icon: "success", title: `已复制 ${created} 项到今天` });
+      await load(this);
+    } catch (error) {
+      showError(error);
+    } finally {
+      this.setData({ reusing: false });
+    }
   },
   async selectChild(event: { currentTarget: { dataset: { id?: string } } }) {
     if (this.data.loading || !event.currentTarget.dataset.id) return;

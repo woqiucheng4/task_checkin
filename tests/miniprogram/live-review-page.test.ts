@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { clearMediaUrlCache } from "../../miniprogram/services/media-viewer.js";
 
 const session = vi.hoisted(() => ({
   command: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock("../../miniprogram/services/page-runtime.js", () => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
+  clearMediaUrlCache();
 });
 it.each([
   ["parent", "FAMILY", true],
@@ -38,11 +40,13 @@ it.each([
     type Definition = {
       data: Record<string, unknown>;
       onLoad(this: MiniPageInstance, query: { id: string }): Promise<void>;
+      viewPhotos(this: MiniPageInstance): Promise<void>;
     };
     let definition: Definition | undefined;
     vi.stubGlobal("Page", (value: Definition) => {
       definition = value;
     });
+    vi.stubGlobal("wx", { previewImage: vi.fn(), showToast: vi.fn() });
     session.command.mockImplementation(async (action: string) =>
       action === "GET_ASSIGNMENT_DETAIL"
         ? {
@@ -71,8 +75,15 @@ it.each([
       title: "已提交任务",
       childLabel: "审核对象小新",
       submissionText: "真实完成说明",
-      images: ["https://storage.example/signed-photo"],
+      mediaCount: 1,
+      mediaLoaded: false,
+      images: [],
       canReview,
+    });
+    await page.viewPhotos();
+    expect(page.data).toMatchObject({
+      mediaLoaded: true,
+      images: ["https://storage.example/signed-photo"],
     });
   },
 );

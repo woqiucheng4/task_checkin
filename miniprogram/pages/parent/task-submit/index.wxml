@@ -8,9 +8,12 @@
     <view wx:if="{{mode === 'CONFIRM'}}" class="field">确认孩子已按要求完成任务后提交。</view>
     <view wx:if="{{mode === 'TEXT' || mode === 'TEXT_AND_PHOTO'}}" class="field"><view class="field__label">孩子的完成情况</view><textarea class="textarea" maxlength="300" placeholder="记录完成过程、收获或需要帮助的地方" value="{{text}}" disabled="{{submitting}}" bindinput="editText" /></view>
     <view wx:if="{{mode === 'PHOTO' || mode === 'TEXT_AND_PHOTO'}}" class="field">
-      <view class="field__label">上传完成结果（{{mediaAssetIds.length}} / 3）</view>
+      <view class="field__label">上传完成结果（{{mediaAssetIds.length}} / 3，自动压缩，保留 15 天）</view>
       <view wx:for="{{previewImages}}" wx:key="*this" class="preview"><image src="{{item}}" mode="widthFix" /><button data-index="{{index}}" disabled="{{uploading || submitting}}" bindtap="removePhoto">移除图片</button></view>
       <button wx:if="{{mediaAssetIds.length < 3}}" class="photo" loading="{{uploading}}" disabled="{{uploading || submitting}}" bindtap="choosePhoto"><t-icon name="camera" size="52rpx" color="#174E2A" /><text>拍照或从相册选择</text></button>
+      <view class="field__label" style="margin-top: 20rpx;">语音打卡（选填，最长 60 秒）</view>
+      <view wx:if="{{audioAssetId}}" class="preview"><text>已录制语音（{{audioSeconds}} 秒）</text><button disabled="{{uploading || submitting}}" bindtap="removeAudio">重录</button></view>
+      <button wx:else class="photo" disabled="{{uploading || submitting}}" bindtap="toggleRecord"><text>{{recording ? '点击结束录音并上传' : '开始录制语音（≤60秒）'}}</text></button>
     </view>
     <view class="protected"><t-icon name="shield" size="38rpx" color="#174E2A" /><text>私密图片只向本任务已授权的家长和老师开放</text></view>
     <button class="primary" loading="{{submitting}}" disabled="{{submitting || uploading}}" bindtap="submit">{{uploading ? '图片上传中' : submitting ? '正在提交' : '为孩子提交完成情况'}}</button>

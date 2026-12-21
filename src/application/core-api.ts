@@ -51,6 +51,9 @@ export const CORE_ACTIONS = [
   "CREATE_GROUP_INVITATION",
   "PREVIEW_GROUP_INVITATION",
   "CLAIM_INVITATION",
+  "CREATE_FAMILY_INVITATION",
+  "PREVIEW_FAMILY_INVITATION",
+  "CLAIM_FAMILY_INVITATION",
   "APPROVE_JOIN_REQUEST",
   "REJECT_JOIN_REQUEST",
   "CREATE_ROSTER_SEAT",
@@ -118,6 +121,7 @@ export const CORE_READ_ACTIONS = [
   "GET_GROUP_SUBMISSIONS",
   "GET_GROUP_JOIN_REQUESTS",
   "PREVIEW_GROUP_INVITATION",
+  "PREVIEW_FAMILY_INVITATION",
   "GET_FAMILY_SETTINGS",
   "GET_CHILD_GROUPS",
   "GET_ASSIGNMENT_DETAIL",
@@ -477,6 +481,12 @@ async function dispatch(
       );
     case "CLAIM_INVITATION":
       return services.invitations.claimInvitation(actor, castInput(input));
+    case "CREATE_FAMILY_INVITATION":
+      return services.invitations.createFamilyInvitation(actor, castInput(input));
+    case "PREVIEW_FAMILY_INVITATION":
+      return services.invitations.previewFamilyInvitation(actor, requireString(payload.code));
+    case "CLAIM_FAMILY_INVITATION":
+      return services.invitations.claimFamilyInvitation(actor, castInput(input));
     case "APPROVE_JOIN_REQUEST":
       return services.invitations.approveJoinRequest(actor, castInput(input));
     case "REJECT_JOIN_REQUEST":
