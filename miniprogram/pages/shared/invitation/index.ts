@@ -27,6 +27,7 @@ async function preview(page: MiniPageInstance) {
   page.setData({ working: true, ready: false, consent: false, error: "", familyMode });
   try {
     if (familyMode) {
+      if (typeof accountShell === "function") await accountShell();
       const result = await command<
         Awaited<ReturnType<InvitationService["previewFamilyInvitation"]>>
       >("PREVIEW_FAMILY_INVITATION", { code });
@@ -89,6 +90,8 @@ Page({
         if (decodedCode) {
           this.setData({ code: decodedCode });
           await preview(this);
+        } else if (typeof accountShell === "function") {
+          await accountShell();
         }
         return;
       }

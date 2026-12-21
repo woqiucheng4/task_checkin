@@ -8,6 +8,23 @@ import {
   requireCurrentChild,
 } from "../child-context.js";
 
+type AudioPlayer = ReturnType<NonNullable<typeof wx.createInnerAudioContext>>;
+
+let activeAudio: AudioPlayer | undefined;
+
+function stopActiveAudio(page?: MiniPageInstance) {
+  if (activeAudio) {
+    const current = activeAudio;
+    activeAudio = undefined;
+    try {
+      current.stop?.();
+    } finally {
+      current.destroy();
+    }
+  }
+  if (page) page.setData({ playingAudio: "" });
+}
+
 const TASK_STATE_LABELS: Record<string, string> = {
   PENDING: "待提交",
   SUBMITTED: "待确认",
@@ -162,19 +179,34 @@ Page({
       wx.showToast({ icon: "none", title: "当前环境暂不支持语音播放" });
       return;
     }
+    if (this.data.playingAudio === url && activeAudio) {
+      stopActiveAudio(this);
+      return;
+    }
+    stopActiveAudio(this);
     const audio = wx.createInnerAudioContext();
+    activeAudio = audio;
     audio.src = url;
     this.setData({ playingAudio: url });
     audio.onEnded(() => {
-      this.setData({ playingAudio: "" });
+      if (activeAudio === audio) {
+        activeAudio = undefined;
+        this.setData({ playingAudio: "" });
+      }
       audio.destroy();
     });
     audio.onError(() => {
-      this.setData({ playingAudio: "" });
+      if (activeAudio === audio) {
+        activeAudio = undefined;
+        this.setData({ playingAudio: "" });
+      }
       audio.destroy();
       wx.showToast({ icon: "none", title: "语音播放失败" });
     });
     audio.play();
+  },
+  onUnload() {
+    stopActiveAudio(this);
   },
   async onShow() {
     if (this.data.ready) await invalidateChangedChild(this);

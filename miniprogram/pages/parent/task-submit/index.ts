@@ -14,6 +14,13 @@ import {
   taskPath,
 } from "../child-context.js";
 
+async function syncAfterChildCheck(page: MiniPageInstance) {
+  await invalidateChangedChild(page);
+  if (!page.data.ready) {
+    page.setData({ audioAssetId: "", audioSeconds: 0, recording: false });
+  }
+}
+
 Page({
   data: {
     assignmentId: "",
@@ -57,7 +64,17 @@ Page({
   },
   async onShow() {
     if (!this.data.ready) return;
-    await invalidateChangedChild(this);
+    await syncAfterChildCheck(this);
+  },
+  onUnload() {
+    if (
+      this.data.recording &&
+      typeof wx !== "undefined" &&
+      typeof wx.getRecorderManager === "function"
+    ) {
+      this.setData({ recording: false });
+      wx.getRecorderManager().stop();
+    }
   },
   openSelection() {
     openSelection(this);
@@ -95,7 +112,7 @@ Page({
       }
     } catch (error) {
       showError(error);
-      await invalidateChangedChild(this);
+      await syncAfterChildCheck(this);
     } finally {
       this.setData({ uploading: false });
     }
@@ -137,7 +154,7 @@ Page({
         wx.showToast({ icon: "success", title: "语音已上传" });
       } catch (error) {
         showError(error);
-        await invalidateChangedChild(this);
+        await syncAfterChildCheck(this);
       } finally {
         this.setData({ uploading: false });
       }
@@ -188,7 +205,7 @@ Page({
       wx.redirectTo({ url: taskPath(this, assignmentId) });
     } catch (error) {
       showError(error);
-      await invalidateChangedChild(this);
+      await syncAfterChildCheck(this);
     } finally {
       this.setData({ submitting: false });
     }

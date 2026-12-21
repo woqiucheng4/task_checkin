@@ -86,11 +86,15 @@ export class MediaService {
     requireRequestId(input.requestId);
     assertValidMediaInput(input);
     const ownerScope = await this.resolveUploadScope(actor, input);
+    if (input.purpose === "TASK_SOURCE" && input.retentionDays !== 90) {
+      throw new DomainError("INVALID_INPUT", "任务图片必须保存 90 天");
+    }
     if (
-      ["SUBMISSION_EVIDENCE", "TASK_SOURCE"].includes(input.purpose) &&
+      input.purpose === "SUBMISSION_EVIDENCE" &&
+      input.retentionDays !== 15 &&
       input.retentionDays !== 90
     ) {
-      throw new DomainError("INVALID_INPUT", "任务图片和作业证据必须保存 90 天");
+      throw new DomainError("INVALID_INPUT", "作业证据保存期限必须为 15 天或 90 天");
     }
     const now = this.dependencies.clock.now();
     const expiresAt = addDays(now, input.retentionDays);

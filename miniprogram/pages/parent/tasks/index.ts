@@ -4,6 +4,7 @@ import type {
 } from "../../../../src/application/presentation-models.js";
 import { buildNavigation, buildParentTaskRow } from "../../../presentation/page-models.js";
 import {
+  accountShell,
   command,
   dashboard,
   selectChild,
@@ -15,6 +16,7 @@ import {
   childCommand,
   childSelection,
   guardedNavigate,
+  invalidateChangedChild,
   openSelection,
   requireCurrentChild,
   taskPath,
@@ -116,12 +118,17 @@ Page({
       wx.showToast({ icon: "none", title: "昨日没有可复制的家庭任务" });
       return;
     }
+    const childId = String(this.data.selectedChildId);
     this.setData({ reusing: true });
     try {
-      const family = await selectedFamily();
-      const childId = String(this.data.selectedChildId);
+      await requireCurrentChild(childId);
+      const shell = typeof accountShell === "function" ? await accountShell() : undefined;
+      const targetFamily =
+        shell?.families.find((f) => f.children.some((c) => c.id === childId)) ||
+        (await selectedFamily());
       let created = 0;
       for (const task of candidates) {
+        await requireCurrentChild(childId);
         await command("PUBLISH_FAMILY_TASK", {
           allowLateSubmission: true,
           category: task.category,
@@ -129,7 +136,7 @@ Page({
           ...(task.description ? { description: task.description } : {}),
           dueAt: new Date(`${currentDate}T23:59:00+08:00`).toISOString(),
           estimatedMinutes: 15,
-          familyId: family.id,
+          familyId: targetFamily.id,
           importance: task.importance,
           occurrenceDate: currentDate,
           requiresAcademicReview: false,
@@ -144,6 +151,7 @@ Page({
       await load(this);
     } catch (error) {
       showError(error);
+      await invalidateChangedChild(this);
     } finally {
       this.setData({ reusing: false });
     }

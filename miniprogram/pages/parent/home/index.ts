@@ -3,6 +3,7 @@ import { recommendHabitPack } from "../../../presentation/habit-packs.js";
 import { buildNavigation, buildParentTaskRow } from "../../../presentation/page-models.js";
 import { navigate } from "../../../services/page-runtime.js";
 import {
+  accountShell,
   command,
   dashboard,
   selectChild,
@@ -10,7 +11,14 @@ import {
   showError,
   today,
 } from "../../../services/session-runtime.js";
-import { childSelection, guardedNavigate, openSelection, taskPath } from "../child-context.js";
+import {
+  childSelection,
+  guardedNavigate,
+  invalidateChangedChild,
+  openSelection,
+  requireCurrentChild,
+  taskPath,
+} from "../child-context.js";
 
 async function load(page: MiniPageInstance) {
   page.setData({
@@ -80,19 +88,25 @@ Page({
     if (this.data.applyingPack || this.data.selectionRequired || !this.data.selectedChildId) return;
     const pack = this.data.recommendedPack as ReturnType<typeof recommendHabitPack> | undefined;
     if (!pack) return;
+    const childId = String(this.data.selectedChildId);
     this.setData({ applyingPack: true });
     try {
-      const family = await selectedFamily();
+      await requireCurrentChild(childId);
+      const shell = typeof accountShell === "function" ? await accountShell() : undefined;
+      const targetFamily =
+        shell?.families.find((f) => f.children.some((c) => c.id === childId)) ||
+        (await selectedFamily());
       const currentDate = today();
       for (const task of pack.tasks) {
+        await requireCurrentChild(childId);
         await command("PUBLISH_FAMILY_TASK", {
           allowLateSubmission: true,
           category: task.category,
-          childIds: [this.data.selectedChildId],
+          childIds: [childId],
           description: task.description,
           dueAt: new Date(`${currentDate}T23:59:00+08:00`).toISOString(),
           estimatedMinutes: task.estimatedMinutes,
-          familyId: family.id,
+          familyId: targetFamily.id,
           importance: task.importance,
           occurrenceDate: currentDate,
           requiresAcademicReview: false,
@@ -106,6 +120,7 @@ Page({
       await load(this);
     } catch (error) {
       showError(error);
+      await invalidateChangedChild(this);
     } finally {
       this.setData({ applyingPack: false });
     }

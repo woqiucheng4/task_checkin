@@ -23,12 +23,13 @@ function isCleanupTimerEvent(
   event: unknown,
   runtime: WxRuntimeContext,
 ): event is CloudBaseTimerEvent {
-  if (
-    runtime.OPENID !== undefined ||
-    runtime.FROM_OPENID !== undefined ||
-    runtime.APPID !== undefined ||
-    runtime.FROM_APPID !== undefined
-  ) {
+  const hasClientIdentity = Boolean(
+    runtime.OPENID?.trim() ||
+      runtime.FROM_OPENID?.trim() ||
+      runtime.APPID?.trim() ||
+      runtime.FROM_APPID?.trim(),
+  );
+  if (hasClientIdentity) {
     return false;
   }
   if (typeof event !== "object" || event === null) return false;
@@ -47,7 +48,7 @@ export function createCloudFunctionHandler(
     if (isCleanupTimerEvent(event, runtime)) {
       const rawStamp =
         typeof event.Time === "string" && event.Time.trim() ? event.Time.trim() : `${Date.now()}`;
-      const stamp = rawStamp.replace(/[^A-Za-z0-9-]/g, "-");
+      const stamp = rawStamp.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 64);
       const systemAuth: CoreAuthContext = {
         openId: SYSTEM_TIMER_OPEN_ID,
         isPlatformOperator: true,
