@@ -25,3 +25,8 @@
 .cal-dot--completed { background: #174e2a; }
 .cal-dot--excused { background: #b8c7a5; }
 .cal-dot--pending { background: #ee9a25; }
+.guest-intro { padding: 34rpx 30rpx; border-radius: 22rpx; background: #f2f3e4; text-align: center; }
+.guest-intro__image { width: 230rpx; height: 230rpx; }
+.guest-intro__title { margin-top: 12rpx; color: #174e2a; font-size: 34rpx; font-weight: 700; }
+.guest-intro__copy { margin-top: 16rpx; color: #6c7068; font-size: 25rpx; line-height: 1.65; }
+.guest-intro__cta { margin-top: 30rpx; border-radius: 16rpx; background: #d93a22; color: #fffdf7; font-size: 29rpx; font-weight: 700; }

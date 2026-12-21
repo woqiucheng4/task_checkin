@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCoreApi } from "../../src/application/core-api.js";
+import { MvpPolicy } from "../../src/application/mvp-policy.js";
 import { createCloudFunctionHandler } from "../../cloudfunctions/coreApi/handler.js";
 import { IdentityService } from "../../src/application/identity-service.js";
 import { createHarness } from "../helpers/harness.js";
@@ -34,7 +35,7 @@ describe("core API authentication", () => {
     expect(membership?.accountId).not.toBe(attacker.id);
   });
 
-  it("validates a selected child against an active guardian link", async () => {
+  it("rejects a client child selection before it can resolve as an account actor", async () => {
     const harness = createHarness();
     const identity = new IdentityService(harness);
     await identity.createAccount({ openId: "wx-outsider", requestId: "seed-outsider-account" });
@@ -49,7 +50,55 @@ describe("core API authentication", () => {
       { openId: "wx-outsider" },
     );
 
-    expect(result).toMatchObject({ error: { code: "FORBIDDEN" }, ok: false });
+    expect(result).toMatchObject({ error: { code: "INVALID_COMMAND" }, ok: false });
+  });
+
+  it("keeps valid content-provider and platform selections working", async () => {
+    const harness = createHarness();
+    const identity = new IdentityService(harness);
+    const providerAccount = await identity.createAccount({
+      openId: "wx-provider",
+      requestId: "seed-provider-account",
+    });
+    await identity.createAccount({
+      openId: "wx-platform",
+      requestId: "seed-platform-account",
+    });
+    const now = harness.clock.now();
+    await harness.repository.transaction((tx) =>
+      tx.insert("contentProviders", {
+        accountId: providerAccount.id,
+        createdAt: now,
+        id: "provider-1",
+        name: "可信内容方",
+        status: "ACTIVE",
+        updatedAt: now,
+      }),
+    );
+    const api = createCoreApi(harness);
+
+    await expect(
+      api.handle(
+        {
+          action: "GET_PROVIDER_DASHBOARD",
+          actor: { contentProviderId: "provider-1", mode: "CONTENT_PROVIDER" },
+          payload: {},
+        },
+        { openId: "wx-provider" },
+      ),
+    ).resolves.toMatchObject({ data: { provider: { name: "可信内容方" } }, ok: true });
+    await expect(
+      api.handle(
+        { action: "GET_PROVIDER_DASHBOARD", actor: { mode: "CONTENT_PROVIDER" }, payload: {} },
+        { openId: "wx-provider" },
+      ),
+    ).resolves.toMatchObject({ error: { code: "INVALID_COMMAND" }, ok: false });
+    await expect(
+      api.handle(
+        { action: "GET_PLATFORM_DASHBOARD", actor: { mode: "PLATFORM" }, payload: {} },
+        { isPlatformOperator: true, openId: "wx-platform" },
+      ),
+    ).resolves.toMatchObject({ ok: true });
   });
 
   it("does not grant platform mode from an event payload", async () => {
@@ -73,6 +122,38 @@ describe("core API authentication", () => {
     );
 
     expect(result).toMatchObject({ error: { code: "FORBIDDEN" }, ok: false });
+  });
+
+  it("enforces the MVP policy only after resolving the trusted actor", async () => {
+    const harness = createHarness();
+    const identity = new IdentityService(harness);
+    await identity.createAccount({ openId: "wx-mvp-guardian", requestId: "seed-mvp-guardian" });
+    const api = createCoreApi({ ...harness, mvpPolicy: new MvpPolicy({ enabled: true }) });
+
+    const result = await api.handle(
+      {
+        action: "GET_PLATFORM_DASHBOARD",
+        actor: { mode: "PLATFORM" },
+        payload: {},
+      },
+      { openId: "wx-mvp-guardian" },
+    );
+
+    expect(result).toMatchObject({ error: { code: "FORBIDDEN" }, ok: false });
+  });
+
+  it("rejects a disabled action after resolving an authenticated actor", async () => {
+    const harness = createHarness();
+    const identity = new IdentityService(harness);
+    await identity.createAccount({ openId: "wx-mvp-account", requestId: "seed-mvp-account" });
+    const api = createCoreApi({ ...harness, mvpPolicy: new MvpPolicy({ enabled: true }) });
+
+    const result = await api.handle(
+      { action: "GET_PLATFORM_DASHBOARD", payload: {} },
+      { openId: "wx-mvp-account" },
+    );
+
+    expect(result).toMatchObject({ error: { code: "FEATURE_DISABLED" }, ok: false });
   });
 
   it("passes only runtime OPENID into the core API", async () => {

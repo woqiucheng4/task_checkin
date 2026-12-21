@@ -1,11 +1,16 @@
 import { buildNavigation, buildTeacherWorkbench } from "../../../presentation/page-models.js";
 import { navigate, replace } from "../../../services/page-runtime.js";
 import { command, today, showError } from "../../../services/session-runtime.js";
-import { selectedTeacherGroup, teacherWorkspace } from "../../../services/teacher-runtime.js";
+import {
+  selectedTeacherGroup,
+  teacherWorkspace,
+  teacherWorkspaceOrganization,
+} from "../../../services/teacher-runtime.js";
 import type { TeacherDashboardView } from "../../../../src/application/presentation-models.js";
 import type { PresentationService } from "../../../../src/application/presentation-service.js";
 Page({
   data: {
+    guest: false,
     groupName: "",
     date: today(),
     navigation: buildNavigation("teacher", "home"),
@@ -15,9 +20,17 @@ Page({
     error: "",
     loading: true,
   },
+  onLoad(query: { guest?: string }) {
+    if (query.guest === "1") this.setData({ guest: true, loading: false });
+  },
   async onShow() {
+    if (this.data.guest) return;
     this.setData({ loading: true, error: "" });
     try {
+      if (!(await teacherWorkspaceOrganization())) {
+        replace("/pages/teacher/activation/index");
+        return;
+      }
       const group = await selectedTeacherGroup();
       const dashboard = await command<TeacherDashboardView>("GET_TEACHER_DASHBOARD", {
         date: today(),
@@ -63,6 +76,10 @@ Page({
     }
   },
   createTask() {
+    if (this.data.guest) {
+      navigate("/pages/bootstrap/index?role=teacher&intent=create-task");
+      return;
+    }
     navigate("/pages/teacher/task-editor/index");
   },
   navigateTab(event: { detail: { path?: string } }) {

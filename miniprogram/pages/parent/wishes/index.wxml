@@ -6,37 +6,9 @@
     <view class="wish-card__top"><view class="wish-card__title">{{item.title}}</view><text>{{item.status === 'FULFILLED' ? '已兑现' : '进行中'}}</text></view>
     <view class="wish-card__fruit">当前关联 {{item.progress}} 个果实</view>
     <block wx:if="{{item.status === 'ACTIVE'}}">
-      <view wx:if="{{editingId === item.id}}" class="edit-box">
-        <input value="{{editingTitle}}" maxlength="80" placeholder="修改愿望内容" bindinput="editWishTitle" />
-        <view class="wish-actions">
-          <button class="wish-actions__ghost" disabled="{{working}}" bindtap="cancelEdit">取消</button>
-          <button disabled="{{working}}" bindtap="saveEdit">保存修改</button>
-        </view>
-      </view>
-      <view wx:else class="wish-actions">
-        <button class="wish-actions__ghost" disabled="{{working}}" data-id="{{item.id}}" data-title="{{item.title}}" bindtap="beginEdit">编辑愿望</button>
-        <button wx:if="{{item.progress === 0}}" class="wish-actions__ghost" disabled="{{working}}" data-id="{{item.id}}" bindtap="archive">归档删除</button>
-      </view>
-      <view wx:for="{{item.fruits}}" wx:for-item="fruit" wx:key="id" class="fruit-row">
-        <view class="fruit-row__info">
-          <view class="fruit-row__name">{{fruit.name}}</view>
-          <text class="fruit-row__meta">可关联 {{fruit.available}} · 已关联 {{fruit.reserved}}</text>
-        </view>
-        <view class="fruit-row__actions">
-          <button wx:if="{{fruit.available > 0}}" class="fruit-btn fruit-btn--link" disabled="{{working}}" data-wish="{{item.id}}" data-fruit="{{fruit.id}}" bindtap="linkFruit">+ 关联</button>
-          <button wx:if="{{fruit.reserved > 0}}" class="fruit-btn fruit-btn--unlink" disabled="{{working}}" data-wish="{{item.id}}" data-fruit="{{fruit.id}}" data-release="{{true}}" bindtap="linkFruit">解除</button>
-        </view>
-      </view>
-      <view wx:if="{{fulfillingId === item.id}}" class="edit-box">
-        <input value="{{fulfillmentNote}}" maxlength="120" placeholder="写一句兑现留念（选填），如：周末一起去动物园啦" bindinput="editFulfillmentNote" />
-        <view class="wish-actions">
-          <button class="wish-actions__ghost" disabled="{{working}}" bindtap="cancelFulfill">取消</button>
-          <button disabled="{{working}}" bindtap="confirmFulfill">确认已兑现</button>
-        </view>
-      </view>
-      <button wx:elif="{{item.progress > 0}}" class="fulfill-btn" disabled="{{working}}" data-id="{{item.id}}" bindtap="beginFulfill">标记已兑现</button>
+      <view wx:for="{{item.fruits}}" wx:for-item="fruit" wx:key="id"><text>{{fruit.name}}：可关联 {{fruit.available}} · 已关联 {{fruit.reserved}}</text><button wx:if="{{fruit.available > 0}}" disabled="{{working}}" data-wish="{{item.id}}" data-fruit="{{fruit.id}}" bindtap="linkFruit">关联 1 个</button><button wx:if="{{fruit.reserved > 0}}" disabled="{{working}}" data-wish="{{item.id}}" data-fruit="{{fruit.id}}" data-release="{{true}}" bindtap="linkFruit">解除 1 个</button></view>
+      <button wx:if="{{item.progress > 0}}" disabled="{{working}}" data-id="{{item.id}}" bindtap="fulfill">标记已兑现</button>
     </block>
-    <view wx:if="{{item.status === 'FULFILLED' && item.fulfillmentNote}}" class="wish-card__fruit">留念：{{item.fulfillmentNote}}</view>
   </view>
   <view class="harvest"><image src="/assets/orchard/scene-harvest.webp" mode="aspectFit" /><view>采摘后的果实会留在图鉴中，也可以由家长关联到愿望。</view></view>
 </view>

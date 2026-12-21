@@ -1,24 +1,34 @@
 <app-shell title="家庭设置" subtitle="{{familyName}} · {{roleLabel}}" show-role-switch="{{false}}">
   <view class="family"><view class="family__mark"><t-icon name="home" size="54rpx" color="#174E2A" /></view><view><view class="family__name">{{familyName}}</view><view class="family__note">{{childCount}} 个孩子 · {{memberCount}} 位家庭成员</view></view></view>
-  <view class="page-section">
-    <view class="page-section__heading"><view class="page-title">家庭孩子</view><button class="text-link" bindtap="toggleAddChild">{{addingChild ? '收起' : '添加孩子'}}</button></view>
-    <view wx:for="{{children}}" wx:key="id" class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">{{item.nickname}}</view><view class="setting-row__note">{{item.grade ? item.grade + ' 年级' : '未设置年级'}}</view></view><t-icon name="user" size="34rpx" color="#174E2A" /></view>
-    <view wx:if="{{addingChild}}" class="child-form">
-      <input class="child-form__input" maxlength="30" value="{{childNickname}}" placeholder="孩子昵称（不必填真实姓名）" bindinput="editChildNickname" />
-      <picker range="{{grades}}" range-key="label" value="{{gradeIndex}}" bindchange="editChildGrade"><view class="child-form__input">{{grades[gradeIndex].label}}</view></picker>
-      <button class="primary-button" loading="{{working}}" disabled="{{working}}" bindtap="addChild">保存孩子</button>
+  <view class="page-section account-profile">
+    <view class="page-title">账号资料</view>
+    <view class="page-subtitle">用于本小程序内展示，可随时修改。</view>
+    <view class="account-profile__form">
+      <button class="account-profile__avatar" open-type="chooseAvatar" bindchooseavatar="chooseAccountAvatar" aria-label="更换账号头像">
+        <image wx:if="{{accountAvatarUrl}}" src="{{accountAvatarUrl}}" mode="aspectFill" />
+        <t-icon wx:else name="user" size="46rpx" />
+      </button>
+      <view class="account-profile__fields"><view class="account-profile__label">昵称</view><input class="account-profile__nickname" type="nickname" value="{{accountNickname}}" bindinput="editAccountNickname" maxlength="40" placeholder="请输入昵称" /></view>
     </view>
+    <button class="account-profile__save" loading="{{savingAccountProfile}}" disabled="{{savingAccountProfile}}" bindtap="saveAccountProfile">保存账号资料</button>
+  </view>
+  <view wx:if="{{familyId}}" class="page-section child-setup">
+    <view class="page-title">添加孩子</view>
+    <view class="page-subtitle">添加到{{familyName}}，可在首页选择孩子查看任务和成长记录。</view>
+    <input class="child-setup__input" placeholder="孩子昵称（不必填真实姓名）" value="{{childNickname}}" bindinput="editChildNickname" maxlength="30" disabled="{{addingChild || createdChildId}}" />
+    <view wx:if="{{childNotice}}" class="page-subtitle">{{childNotice}}</view>
+    <button class="child-setup__submit" bindtap="addChild" loading="{{addingChild}}" disabled="{{loading || addingChild}}">{{createdChildId ? '刷新并查看孩子' : '添加孩子并返回首页'}}</button>
   </view>
   <view class="page-section"><view class="page-title">家庭默认阳光</view><view class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">按真实家庭规则计算</view><view class="setting-row__note">普通 {{rewards.ordinary}} · 重点 {{rewards.focus}} · 挑战 {{rewards.challenge}} · 订正 {{rewards.revision}}</view></view><t-icon name="sunny" size="36rpx" color="#174E2A" /></view></view>
   <view class="page-section">
-    <view class="page-section__heading"><view class="page-title">家庭和授权</view><button wx:if="{{isAdmin}}" class="text-link" disabled="{{working}}" bindtap="createFamilyInvite">邀请家人</button></view>
-    <view wx:if="{{familyInviteCode}}" class="child-form">
+    <view class="page-section__heading"><view class="page-title">家庭和授权</view><button wx:if="{{isAdmin}}" class="text-link" disabled="{{creatingInvite}}" bindtap="createFamilyInvite">邀请家人</button></view>
+    <view wx:if="{{familyInviteCode}}" class="child-setup">
       <view class="setting-row__title">家庭邀请码：{{familyInviteCode}}</view>
       <view class="setting-row__note">有效期 72 小时，可转发给配偶或家人共同查看与确认任务</view>
-      <button class="primary-button" open-type="share">转发微信好友加入家庭</button>
+      <button class="child-setup__submit" open-type="share">转发微信好友加入家庭</button>
     </view>
-    <button class="setting-row" bindtap="openGroups"><view class="setting-row__copy"><view class="setting-row__title">学校与辅导班分组</view><view class="setting-row__note">查看当前孩子已加入的分组和授权范围</view></view><t-icon name="shield" size="36rpx" color="#174E2A" /></button><view wx:for="{{members}}" wx:key="id" class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">{{item.label}}{{item.isSelf ? '（我）' : ''}}</view><view class="setting-row__note">有效家庭成员</view></view></view>
+    <button class="setting-row" bindtap="openGroups"><view class="setting-row__copy"><view class="setting-row__title">孩子与学习分组</view><view class="setting-row__note">查看当前孩子已加入的分组和授权范围</view></view><t-icon name="shield" size="36rpx" color="#174E2A" /></button><view wx:for="{{members}}" wx:key="id" class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">{{item.label}}{{item.isSelf ? '（我）' : ''}}</view><view class="setting-row__note">有效家庭成员</view></view></view>
   </view>
-  <view class="page-section"><view class="page-title">隐私和账户</view><view class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">作业照片保留规则</view><view class="setting-row__note">打卡记录和果园成长永久保留，作业照片保留 15 天自动清理</view></view><t-icon name="info-circle" size="36rpx" color="#174E2A" /></view><view class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">家长订阅提醒</view><view class="setting-row__note">仅提醒孩子提交待确认与班级新任务（孩子端不发送）</view></view><switch checked="{{notifications}}" color="#174E2A" bindchange="toggleNotifications" /></view><button class="setting-row" disabled="{{working}}" bindtap="requestExport"><view class="setting-row__copy"><view class="setting-row__title">申请导出家庭数据</view><view class="setting-row__note">提交审核申请，文件生成服务尚待接通</view></view><t-icon name="download" size="36rpx" color="#174E2A" /></button><button class="setting-row" bindtap="openRoles"><view class="setting-row__copy"><view class="setting-row__title">切换身份</view><view class="setting-row__note">当前：{{roleLabel}}</view></view><t-icon name="user-switch" size="36rpx" color="#174E2A" /></button></view>
+  <view class="page-section"><view class="page-title">隐私和账户</view><view class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">作业照片保留规则</view><view class="setting-row__note">打卡记录和果园成长永久保留，作业照片和语音保留 15 天自动清理</view></view><t-icon name="info-circle" size="36rpx" color="#174E2A" /></view><view class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">家长订阅提醒</view><view class="setting-row__note">仅提醒孩子提交待确认与班级新任务（孩子端不发送）</view></view><switch checked="{{notifications}}" color="#174E2A" bindchange="toggleNotifications" /></view><button class="setting-row" bindtap="openRoles"><view class="setting-row__copy"><view class="setting-row__title">切换身份</view><view class="setting-row__note">当前：{{roleLabel}}</view></view><t-icon name="user-switch" size="36rpx" color="#174E2A" /></button></view>
 </app-shell>
 <bottom-nav items="{{navigation}}" bindnavigate="navigateTab" />

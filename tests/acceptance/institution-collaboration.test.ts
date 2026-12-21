@@ -6,17 +6,16 @@ import type {
   TaskAssignment,
 } from "../../src/domain/model.js";
 import type { CreatedInvitation } from "../../src/application/invitation-service.js";
-import type { ChildGroupProgressView } from "../../src/application/group-orchard-service.js";
 import type { OrganizationChildView } from "../../src/application/identity-service.js";
 import type { OrchardView } from "../../src/application/orchard-service.js";
 import { AcceptanceScenario, ORDINARY_TASK } from "./scenario.js";
 
 describe("institution collaboration acceptance", () => {
-  it("AC-ORG-001 joins with consent, receives group work, completes dual review, and contributes once", async () => {
+  it("AC-ORG-001 joins with consent, receives group work, and receives one teacher-approved reward", async () => {
     const scenario = new AcceptanceScenario();
     const family = await scenario.createFamilyWithChild();
     const institution = await scenario.createInstitution();
-    const childActor = { childId: family.child.id, mode: "CHILD" as const };
+    const childActor = { mode: "ACCOUNT" as const };
     const invitation = await scenario.call<CreatedInvitation>(
       institution.teacherOpenId,
       "CREATE_GROUP_INVITATION",
@@ -36,10 +35,6 @@ describe("institution collaboration acceptance", () => {
       "APPROVE_JOIN_REQUEST",
       { joinRequestId: join.id },
     );
-    await scenario.call(institution.teacherOpenId, "START_GROUP_TREE", {
-      catalogId: "starter-apple",
-      groupId: institution.group.id,
-    });
     const task = await scenario.call<Task>(institution.teacherOpenId, "PUBLISH_GROUP_TASK", {
       ...ORDINARY_TASK,
       groupId: institution.group.id,
@@ -52,27 +47,17 @@ describe("institution collaboration acceptance", () => {
     await scenario.call(
       family.openId,
       "SUBMIT_TASK",
-      { assignmentId: assignment.id, mediaAssetIds: [] },
+      { childId: family.child.id, assignmentId: assignment.id, mediaAssetIds: [] },
       { actor: childActor },
     );
-    await scenario.call(family.openId, "FAMILY_REVIEW", {
-      assignmentId: assignment.id,
-      decision: "APPROVE",
-    });
     await scenario.call(institution.teacherOpenId, "ACADEMIC_REVIEW", {
       assignmentId: assignment.id,
       decision: "APPROVE",
     });
 
-    const progress = await scenario.call<ChildGroupProgressView>(
-      family.openId,
-      "GET_GROUP_PROGRESS",
-      { groupId: institution.group.id },
-      { actor: childActor },
-    );
-    expect(progress).toMatchObject({ progress: 1, status: "GROWING" });
-    expect(JSON.stringify(progress)).not.toMatch(/contributor|organizationMemberId|childId/i);
-    await expect(scenario.harness.repository.query("groupContributions")).resolves.toHaveLength(1);
+    await expect(
+      scenario.harness.repository.query("sunlightLedgers", { referenceId: assignment.id }),
+    ).resolves.toHaveLength(1);
 
     const organizationView = await scenario.call<OrganizationChildView>(
       institution.teacherOpenId,
@@ -93,7 +78,7 @@ describe("institution collaboration acceptance", () => {
     const institution = await scenario.createInstitution();
     const outsiderOpenId = "wx-acceptance-outsider";
     await scenario.bootstrap(outsiderOpenId);
-    const childActor = { childId: family.child.id, mode: "CHILD" as const };
+    const childActor = { mode: "ACCOUNT" as const };
     const invitation = await scenario.call<CreatedInvitation>(
       institution.teacherOpenId,
       "CREATE_GROUP_INVITATION",
@@ -131,21 +116,23 @@ describe("institution collaboration acceptance", () => {
     await scenario.call(
       family.openId,
       "SUBMIT_TASK",
-      { assignmentId: assignment.id, mediaAssetIds: [] },
+      { childId: family.child.id, assignmentId: assignment.id, mediaAssetIds: [] },
       { actor: childActor },
     );
     await scenario.call(family.openId, "FAMILY_REVIEW", {
+      childId: family.child.id,
       assignmentId: assignment.id,
       decision: "APPROVE",
     });
     await scenario.call(family.openId, "WITHDRAW_CHILD", {
+      childId: family.child.id,
       childGroupMembershipId: membership.id,
     });
 
     const orchard = await scenario.call<OrchardView>(
       family.openId,
       "GET_CHILD_ORCHARD",
-      {},
+      { childId: family.child.id },
       { actor: childActor },
     );
     expect(orchard).toMatchObject({ currentTree: { progress: 2 }, lifetimeSunlight: 2 });
@@ -153,7 +140,7 @@ describe("institution collaboration acceptance", () => {
       await scenario.result(
         family.openId,
         "GET_GROUP_PROGRESS",
-        { groupId: institution.group.id },
+        { childId: family.child.id, groupId: institution.group.id },
         { actor: childActor },
       ),
     ).toMatchObject({ error: { code: "FORBIDDEN" }, ok: false });

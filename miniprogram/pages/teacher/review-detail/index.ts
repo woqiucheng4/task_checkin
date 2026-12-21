@@ -64,6 +64,7 @@ Page({
         mediaLoaded: false,
         expiredCount: 0,
         images: [],
+        audios: [],
         submittedAt: detail.submission?.submittedAt || "",
         canReview:
           detail.source !== "FAMILY" &&
@@ -99,6 +100,13 @@ Page({
       this.setData({ mediaLoading: false });
     }
   },
+  previewPhoto(event: { currentTarget: { dataset: { url?: string } } }) {
+    const urls = (this.data.images as string[]) || [];
+    const current = event.currentTarget.dataset.url || urls[0];
+    if (current && typeof wx !== "undefined" && typeof wx.previewImage === "function") {
+      wx.previewImage({ urls, current });
+    }
+  },
   playAudio(event: { currentTarget: { dataset: { url?: string } } }) {
     const url = event.currentTarget.dataset.url;
     if (!url || typeof wx === "undefined" || typeof wx.createInnerAudioContext !== "function") {
@@ -118,13 +126,6 @@ Page({
       wx.showToast({ icon: "none", title: "语音播放失败" });
     });
     audio.play();
-  },
-  previewPhoto(event: { currentTarget: { dataset: { url?: string } } }) {
-    const urls = (this.data.images as string[]) || [];
-    const current = event.currentTarget.dataset.url || urls[0];
-    if (current && typeof wx !== "undefined" && typeof wx.previewImage === "function") {
-      wx.previewImage({ urls, current });
-    }
   },
   editNote(event: { detail: { value?: string } }) {
     this.setData({ note: event.detail.value || "" });

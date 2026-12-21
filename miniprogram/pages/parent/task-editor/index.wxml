@@ -1,36 +1,19 @@
 <view class="page">
   <view class="title">布置家庭任务</view><view class="note">可以手动填写、使用模板，或拍照生成可编辑草稿。</view>
   <view class="modes"><button class="mode {{mode === 'MANUAL' ? 'mode--selected' : ''}}" data-mode="MANUAL" bindtap="chooseMode">手动填写</button><button class="mode {{mode === 'TEMPLATE' ? 'mode--selected' : ''}}" data-mode="TEMPLATE" bindtap="chooseMode">任务模板</button><button class="mode {{mode === 'OCR' ? 'mode--selected' : ''}}" data-mode="OCR" bindtap="chooseMode">拍照识别</button></view>
-  <view wx:if="{{mode === 'TEMPLATE'}}" class="templates">
-    <view class="field__label">按年级一键启用每日习惯套餐</view>
-    <button wx:for="{{habitPacks}}" wx:key="id" disabled="{{applyingPack}}" data-id="{{item.id}}" bindtap="applyHabitPack">{{item.label}}<text>{{item.subtitle}} · 一键启用</text></button>
-    <view class="field__label" style="margin-top: 24rpx;">单个常用模板</view>
-    <button data-title="整理自己的书桌" bindtap="useTemplate">整理书桌<text>自理 · 15 分钟</text></button><button data-title="阅读课外书 20 分钟" bindtap="useTemplate">课外阅读<text>阅读 · 20 分钟</text></button><button data-title="户外运动 30 分钟" bindtap="useTemplate">户外运动<text>运动 · 30 分钟</text></button>
-  </view>
+  <view wx:if="{{mode === 'TEMPLATE'}}" class="templates"><button data-title="整理自己的书桌" bindtap="useTemplate">整理书桌<text>自理 · 15 分钟</text></button><button data-title="阅读课外书 20 分钟" bindtap="useTemplate">课外阅读<text>阅读 · 20 分钟</text></button><button data-title="户外运动 30 分钟" bindtap="useTemplate">户外运动<text>运动 · 30 分钟</text></button></view>
   <view wx:elif="{{mode === 'OCR' && !uploaded}}" class="ocr" bindtap="recognizePhoto"><t-icon name="camera" size="64rpx" color="#174E2A" /><view>拍摄作业单或通知</view><text>识别结果只生成草稿，发布前必须由你确认</text></view>
   <view wx:if="{{mode !== 'TEMPLATE' || uploaded}}" class="form">
-    <view wx:if="{{uploaded}}" class="ocr-result">已从照片生成草稿，请逐项确认</view>
+    <view wx:if="{{uploaded}}" class="ocr-result">已从照片生成草稿，请逐项确认 {{confidence}}</view>
+    <view class="ocr-result" wx:if="{{sourceAssetIds.length < 3}}" bindtap="recognizePhoto">继续添加题图（{{sourceAssetIds.length}}/3）</view>
+    <view class="ocr-result" wx:else>已添加 3 张题图</view>
     <view class="field"><view class="field__label">任务名称</view><input class="field__input" value="{{title}}" placeholder="例如：整理自己的书桌" bindinput="editTitle" /></view>
-    <view class="field"><view class="field__label">任务说明（选填）</view><input class="field__input" maxlength="200" value="{{description}}" placeholder="补充具体要求或注意事项" bindinput="editDescription" /></view>
-    <view class="field"><view class="field__label">分类</view><picker range="{{categories}}" range-key="label" value="{{categoryIndex}}" bindchange="editCategory"><view class="field__input">{{categories[categoryIndex].label}}</view></picker></view>
-    <view class="field"><view class="field__label">任务级别</view><view class="modes"><button wx:for="{{importances}}" wx:key="value" class="mode {{importance === item.value ? 'mode--selected' : ''}}" data-value="{{item.value}}" bindtap="chooseImportance">{{item.label}}</button></view></view>
-    <view class="field">
-      <view class="field__label">重复周期</view>
-      <view class="modes">
-        <button class="mode {{scheduleKind === 'ONCE' ? 'mode--selected' : ''}}" data-kind="ONCE" bindtap="chooseScheduleKind">仅一次</button>
-        <button class="mode {{scheduleKind === 'DAILY' ? 'mode--selected' : ''}}" data-kind="DAILY" bindtap="chooseScheduleKind">每天</button>
-        <button class="mode {{scheduleKind === 'WEEKLY' ? 'mode--selected' : ''}}" data-kind="WEEKLY" bindtap="chooseScheduleKind">每周</button>
-      </view>
-      <view wx:if="{{scheduleKind === 'WEEKLY'}}" class="weekdays">
-        <button wx:for="{{weekdayOptions}}" wx:key="value" class="weekday {{item.active ? 'weekday--active' : ''}}" data-day="{{item.value}}" bindtap="toggleWeekday">{{item.label}}</button>
-      </view>
-    </view>
-    <view class="grid">
-      <view class="field"><view class="field__label">任务日期</view><picker mode="date" value="{{date}}" bindchange="editDate"><view class="field__input">{{date}}</view></picker></view>
-      <view class="field"><view class="field__label">当天截止</view><picker mode="time" value="{{time}}" bindchange="editTime"><view class="field__input">{{time}}</view></picker></view>
-    </view>
-    <view class="field"><view class="field__label">提交方式</view><radio-group bindchange="editSubmissionMode"><label><radio value="CONFIRM" checked="{{submissionMode === 'CONFIRM'}}" color="#174E2A" />确认完成</label><label><radio value="TEXT" checked="{{submissionMode === 'TEXT'}}" color="#174E2A" />文字</label><label><radio value="PHOTO" checked="{{submissionMode === 'PHOTO'}}" color="#174E2A" />拍照</label><label><radio value="TEXT_AND_PHOTO" checked="{{submissionMode === 'TEXT_AND_PHOTO'}}" color="#174E2A" />图文</label></radio-group></view>
+    <view class="field"><view class="field__label">任务说明</view><textarea class="field__input" value="{{description}}" placeholder="填写具体要求" bindinput="editDescription" /></view>
+    <view class="field"><view class="field__label">任务类别</view><picker range="{{categories}}" range-key="label" value="{{categoryIndex}}" bindchange="editCategory"><view class="field__input">{{categories[categoryIndex].label}}</view></picker></view>
+    <view class="field"><view class="field__label">截止时间</view><picker mode="date" value="{{date}}" bindchange="editDate"><view class="field__input">{{date}}</view></picker><picker mode="time" value="{{time}}" bindchange="editTime"><view class="field__input">{{time}}</view></picker></view>
+    <view class="field"><view class="field__label">开始时间</view><picker mode="date" value="{{startsDate}}" bindchange="editStartsDate"><view class="field__input">{{startsDate}}</view></picker><picker mode="time" value="{{startsTime}}" bindchange="editStartsTime"><view class="field__input">{{startsTime}}</view></picker></view>
+    <view class="field"><view class="field__label">提交方式</view><radio-group bindchange="editSubmissionMode"><label><radio value="CONFIRM" checked="{{submissionMode === 'CONFIRM'}}" color="#174E2A" />确认完成</label><label><radio value="TEXT" checked="{{submissionMode === 'TEXT'}}" color="#174E2A" />文字说明</label><label><radio value="PHOTO" checked="{{submissionMode === 'PHOTO'}}" color="#174E2A" />拍照上传</label><label><radio value="TEXT_AND_PHOTO" checked="{{submissionMode === 'TEXT_AND_PHOTO'}}" color="#174E2A" />图文</label></radio-group></view>
     <view class="field"><view class="field__label">阳光规则</view><view class="reward">完成并经家长确认后，按家庭规则发放阳光</view></view>
-    <button class="primary-button" loading="{{publishing}}" disabled="{{publishing}}" bindtap="publish">确认并发布</button>
+    <button class="primary-button" loading="{{publishing}}" disabled="{{publishing || uploadingImage}}" bindtap="publish">确认并发布</button>
   </view>
 </view>

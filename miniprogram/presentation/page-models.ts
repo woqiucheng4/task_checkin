@@ -39,30 +39,9 @@ export interface ChildTodayInput {
   readonly tasks: readonly PresentationTaskItemView[];
   readonly tree: {
     readonly asset: string;
-    readonly embeddedSign?: boolean;
     readonly level: number;
     readonly name: string;
   };
-}
-
-export interface ChildTreeAssetInput {
-  readonly progress: number;
-  readonly status: "GROWING" | "MATURE" | "HARVESTED";
-  readonly threshold: number;
-}
-
-/**
- * The reference 18/30 state has a supplied, pixel-matched tree asset. Other
- * progress bands deliberately retain the orchard's existing growth stages.
- */
-export function resolveChildTreeAsset(input: ChildTreeAssetInput): string {
-  if (input.status === "MATURE") return "/assets/orchard/apple-mature.webp";
-  const percent = Math.min(100, Math.round((input.progress / Math.max(input.threshold, 1)) * 100));
-  if (percent < 20) return "/assets/orchard/apple-seedling.webp";
-  if (percent < 45) return "/assets/orchard/apple-bud.webp";
-  if (percent <= 70) return "/assets/orchard/apple-reference-lv1-cutout.png";
-  if (percent < 90) return "/assets/orchard/apple-fruit-small.webp";
-  return "/assets/orchard/apple-fruit-growing.webp";
 }
 
 export interface ChildTodayPageModel extends Omit<ChildTodayInput, "tasks"> {
@@ -108,6 +87,13 @@ function taskIcon(category: PresentationTaskItemView["category"]): string {
   if (category === "SPORT") return "activity";
   if (category === "LIFE") return "home";
   return "book-open";
+}
+
+export function buildParentTaskRow(task: PresentationTaskItemView): TaskRowPageModel {
+  const row = buildTaskRow(task);
+  return row.action.kind === "PRIMARY"
+    ? { ...row, action: { kind: "PRIMARY", label: "为孩子查看任务" } }
+    : row;
 }
 
 export function buildChildTodayPage(input: ChildTodayInput): ChildTodayPageModel {
@@ -251,7 +237,6 @@ export function buildNavigation(
     parent: [
       ["home", "今日", "/pages/parent/home/index", "home"],
       ["tasks", "任务", "/pages/parent/tasks/index", "task"],
-      ["orchard", "果园", "/pages/parent/orchard/index", "image"],
       ["profile", "我的", "/pages/parent/profile/index", "user"],
     ],
     teacher: [
@@ -271,14 +256,17 @@ export function buildNavigation(
 }
 
 function resolveTaskAction(task: PresentationTaskItemView): TaskRowAction {
-  if (task.rewardState === "PROTECTED") {
-    return { kind: "STATUS", label: "待确认 · 阳光已保护" };
+  if (task.taskState === "COMPLETED") {
+    return { kind: "STATUS", label: "已完成" };
   }
+  if (task.taskState === "EXPIRED") return { kind: "STATUS", label: "已过期" };
+  if (task.taskState === "CANCELLED") return { kind: "STATUS", label: "已取消" };
+  if (task.taskState === "EXCUSED") return { kind: "STATUS", label: "已免做" };
   if (task.taskState === "REVISION_REQUIRED" || task.academicState === "REVISION_REQUIRED") {
     return { kind: "REVISION", label: "去订正" };
   }
-  if (task.taskState === "COMPLETED") {
-    return { kind: "STATUS", label: "已完成" };
+  if (task.rewardState === "PROTECTED") {
+    return { kind: "STATUS", label: "待确认 · 阳光已保护" };
   }
   if (task.taskState === "SUBMITTED") {
     return { kind: "STATUS", label: "等待确认" };

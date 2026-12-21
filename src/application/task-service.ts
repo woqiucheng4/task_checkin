@@ -15,6 +15,8 @@ import type {
 import { AccessPolicy } from "../domain/policy.js";
 import { assignmentBusinessKey, assertValidSchedule, isScheduledOn } from "../domain/tasks.js";
 import { DomainError } from "../shared/errors.js";
+import { commandReceiptId } from "../shared/ids.js";
+import { MediaService } from "./media-service.js";
 
 interface RequestBase {
   readonly requestId: string;
@@ -34,6 +36,7 @@ interface TaskFields {
   readonly allowLateSubmission: boolean;
   readonly requiresAcademicReview: boolean;
   readonly occurrenceDate: CalendarDate;
+  readonly sourceAssetIds?: readonly string[];
 }
 
 export class TaskService {
@@ -61,7 +64,7 @@ export class TaskService {
       estimatedMinutes: input.estimatedMinutes,
       importance: input.importance,
       ownerScope,
-      requiresAcademicReview: input.requiresAcademicReview,
+      requiresAcademicReview: ownerScope.kind === "ORGANIZATION" || input.requiresAcademicReview,
       schedule: structuredClone(input.schedule),
       status: "ACTIVE",
       submissionMode: input.submissionMode,
@@ -115,9 +118,21 @@ export class TaskService {
     input: RequestBase &
       TaskFields & { readonly familyId: string; readonly childIds: readonly string[] },
   ): Promise<Task> {
+    return this.dependencies.repository.transaction((tx) =>
+      this.inTransaction(tx).publishAuthorizedFamilyTask(actor, input),
+    );
+  }
+
+  private async publishAuthorizedFamilyTask(
+    actor: ActorContext,
+    input: RequestBase &
+      TaskFields & { readonly familyId: string; readonly childIds: readonly string[] },
+  ): Promise<Task> {
     requireRequestId(input.requestId);
     validateTaskFields(input);
     await this.policy.requireFamilyRole(actor, input.familyId);
+    const family = await this.dependencies.repository.read("families", input.familyId);
+    if (family?.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "家庭已停用");
     const childIds = [...new Set(input.childIds)];
     if (childIds.length === 0) {
       throw new DomainError("INVALID_INPUT", "至少选择一个孩子");
@@ -127,19 +142,50 @@ export class TaskService {
       if (guardian.familyId !== input.familyId) {
         throw new DomainError("FORBIDDEN", "孩子不属于当前家庭");
       }
+      const child = await this.dependencies.repository.read("children", childId);
+      if (child?.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "孩子已停用");
     }
     const scope: TenantScope = { kind: "FAMILY", familyId: input.familyId };
-    const task = this.makeTask(actor, input, "FAMILY", scope);
+    const sourceAssetIds = await MediaService.assertTaskSourceAssets(
+      this.dependencies,
+      actor,
+      scope,
+      input.sourceAssetIds === undefined ? [] : input.sourceAssetIds,
+    );
+    const task = this.makeTask(actor, { ...input, sourceAssetIds }, "FAMILY", scope);
     const assignments = childIds.map((childId) =>
       this.makeAssignment(task, input.occurrenceDate, {
         childId,
         familyId: input.familyId,
       }),
     );
-    return this.persistPublication(actor, input.requestId, task, assignments);
+    return this.persistPublication(
+      actor,
+      input.requestId,
+      task,
+      assignments,
+      JSON.stringify({ actor, input }),
+    );
   }
 
   async publishGroupTask(
+    actor: ActorContext,
+    input: RequestBase & TaskFields & { readonly groupId: string },
+  ): Promise<Task> {
+    return this.dependencies.repository.transaction(async (tx) => {
+      const service = new TaskService({
+        ...this.dependencies,
+        repository: {
+          read: tx.read.bind(tx),
+          query: tx.query.bind(tx),
+          transaction: (work) => work(tx),
+        },
+      });
+      return service.publishAuthorizedGroupTask(actor, input);
+    });
+  }
+
+  private async publishAuthorizedGroupTask(
     actor: ActorContext,
     input: RequestBase & TaskFields & { readonly groupId: string },
   ): Promise<Task> {
@@ -164,19 +210,33 @@ export class TaskService {
     if (memberships.length === 0) {
       throw new DomainError("INVALID_INPUT", "分组中没有有效孩子成员");
     }
-    const source: TaskSource =
-      organization.type === "TUTORING"
-        ? "TUTORING"
-        : group.type === "INTEREST" || group.type === "TEMPORARY"
-          ? "LEARNING_GROUP"
-          : "SCHOOL";
+    // MVP teacher workspaces publish only learning-group tasks.  Keeping this
+    // explicit makes review authority depend on the task's source, rather than
+    // on legacy organization labels.
+    const source: TaskSource = "LEARNING_GROUP";
     const scope: TenantScope = {
       kind: "ORGANIZATION",
       organizationId: group.organizationId,
     };
-    const task = this.makeTask(actor, input, source, scope, group.id);
+    const sourceAssetIds = await MediaService.assertTaskSourceAssets(
+      this.dependencies,
+      actor,
+      scope,
+      input.sourceAssetIds === undefined ? [] : input.sourceAssetIds,
+    );
+    const task = this.makeTask(actor, { ...input, sourceAssetIds }, source, scope, group.id);
     const assignments = [];
     for (const membership of memberships) {
+      const member = (
+        await this.dependencies.repository.query("organizationMembers", {
+          organizationId: group.organizationId,
+          organizationMemberId: membership.organizationMemberId,
+          childId: membership.childId,
+          memberType: "CHILD",
+          status: "ACTIVE",
+        })
+      )[0];
+      if (!member || membership.organizationId !== group.organizationId) continue;
       const guardianLink = (
         await this.dependencies.repository.query("guardianLinks", {
           childId: membership.childId,
@@ -186,6 +246,10 @@ export class TaskService {
       if (guardianLink === undefined) {
         throw new DomainError("CONFLICT", "分组成员缺少有效家庭关系");
       }
+      const child = await this.dependencies.repository.read("children", membership.childId);
+      const family = await this.dependencies.repository.read("families", guardianLink.familyId);
+      if (child?.status !== "ACTIVE" || family?.status !== "ACTIVE")
+        throw new DomainError("FORBIDDEN", "分组成员的孩子或家庭已停用");
       assignments.push(
         this.makeAssignment(task, input.occurrenceDate, {
           childId: membership.childId,
@@ -196,7 +260,14 @@ export class TaskService {
         }),
       );
     }
-    return this.persistPublication(actor, input.requestId, task, assignments);
+    if (!assignments.length) throw new DomainError("INVALID_INPUT", "分组中没有有效孩子成员");
+    return this.persistPublication(
+      actor,
+      input.requestId,
+      task,
+      assignments,
+      JSON.stringify({ actor, input }),
+    );
   }
 
   async cancelTask(
@@ -311,9 +382,10 @@ export class TaskService {
       importance: input.importance,
       publisherAccountId: actor.accountId,
       ...(input.reminderAt === undefined ? {} : { reminderAt: input.reminderAt }),
-      requiresAcademicReview: input.requiresAcademicReview,
+      requiresAcademicReview: source === "LEARNING_GROUP" || input.requiresAcademicReview,
       schedule: structuredClone(input.schedule),
       source,
+      sourceAssetIds: [...(input.sourceAssetIds ?? [])],
       sourceScope,
       startsAt: input.startsAt,
       status: "PUBLISHED",
@@ -364,8 +436,34 @@ export class TaskService {
     requestId: string,
     task: Task,
     assignments: readonly TaskAssignment[],
+    command: string,
   ): Promise<Task> {
     return this.dependencies.repository.transaction(async (tx) => {
+      // Recheck attachments inside the publication transaction, against cleanup claims.
+      await MediaService.assertTaskSourceAssets(
+        { repository: tx },
+        actor,
+        task.sourceScope,
+        task.sourceAssetIds ?? [],
+      );
+      const action = task.source === "FAMILY" ? "PUBLISH_FAMILY_TASK" : "PUBLISH_GROUP_TASK";
+      const receiptId = commandReceiptId("publication", actor.accountId, action, requestId);
+      const receipt = await tx.read("commandReceipts", receiptId);
+      if (receipt !== undefined) {
+        if (receipt.authorization?.command !== command)
+          throw new DomainError("CONFLICT", "requestId 已用于另一发布请求");
+        await this.inTransaction(tx).assertPublicationAccess(actor, receipt.result as Task);
+        return receipt.result as Task;
+      }
+      const historical = (
+        await tx.query("commandReceipts", {
+          accountId: actor.accountId,
+          action,
+          requestId,
+        })
+      )[0];
+      if (historical !== undefined)
+        throw new DomainError("CONFLICT", "历史发布请求缺少授权凭证，请确认任务状态后重新操作");
       await tx.insert("tasks", task);
       for (const assignment of assignments) {
         const duplicate = await tx.query("taskAssignments", {
@@ -377,8 +475,63 @@ export class TaskService {
         await tx.insert("taskAssignments", assignment);
       }
       await this.audit(tx, actor, requestId, "TASK_PUBLISHED", task.sourceScope, task.id);
+      await tx.insert("commandReceipts", {
+        id: receiptId,
+        accountId: actor.accountId,
+        action,
+        requestId,
+        createdAt: this.dependencies.clock.now(),
+        result: task,
+        authorization: { command, dependencies: [] },
+      });
       return task;
     });
+  }
+
+  private inTransaction(tx: Transaction): TaskService {
+    return new TaskService({
+      ...this.dependencies,
+      repository: {
+        read: tx.read.bind(tx),
+        query: tx.query.bind(tx),
+        transaction: (work) => work(tx),
+      },
+    });
+  }
+
+  async assertPublicationAccess(actor: ActorContext, task: Task): Promise<void> {
+    await this.authorizeTask(actor, task);
+    const assignments = await this.dependencies.repository.query("taskAssignments", {
+      taskId: task.id,
+    });
+    for (const assignment of assignments) {
+      const child = await this.dependencies.repository.read("children", assignment.childId);
+      const family = await this.dependencies.repository.read("families", assignment.familyId);
+      if (child?.status !== "ACTIVE" || family?.status !== "ACTIVE")
+        throw new DomainError("FORBIDDEN", "原任务的孩子或家庭已停用");
+      if (task.source === "FAMILY") {
+        const guardian = await this.policy.requireGuardian(actor, assignment.childId);
+        if (guardian.familyId !== assignment.familyId)
+          throw new DomainError("FORBIDDEN", "原任务监护授权已失效");
+      } else {
+        const memberships = await this.dependencies.repository.query("childGroupMemberships", {
+          childId: assignment.childId,
+          groupId: task.groupId ?? "",
+          organizationId: assignment.organizationId ?? "",
+          organizationMemberId: assignment.organizationMemberId ?? "",
+          status: "ACTIVE",
+        });
+        const members = await this.dependencies.repository.query("organizationMembers", {
+          childId: assignment.childId,
+          organizationId: assignment.organizationId ?? "",
+          organizationMemberId: assignment.organizationMemberId ?? "",
+          memberType: "CHILD",
+          status: "ACTIVE",
+        });
+        if (!memberships.length || !members.length)
+          throw new DomainError("FORBIDDEN", "原任务收件成员授权已失效");
+      }
+    }
   }
 
   private async resolveTemplateScope(
@@ -422,14 +575,9 @@ export class TaskService {
     groupId: string,
     organizationId: string,
   ): Promise<void> {
-    try {
-      await this.policy.requireOrganizationRole(actor, organizationId, ["ORGANIZATION_ADMIN"]);
-    } catch (error) {
-      if (!(error instanceof DomainError) || error.code !== "FORBIDDEN") {
-        throw error;
-      }
-      await this.policy.requireGroupRole(actor, groupId);
-    }
+    const access = await this.policy.requireGroupAccess(actor, groupId);
+    if (access.organizationId !== organizationId)
+      throw new DomainError("FORBIDDEN", "任务机构不匹配");
   }
 
   private async audit(

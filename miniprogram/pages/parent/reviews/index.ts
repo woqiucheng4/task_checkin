@@ -1,12 +1,12 @@
 import type { ReviewQueueView } from "../../../../src/application/presentation-models.js";
-import { navigate } from "../../../services/page-runtime.js";
+import { dashboard, selectChild, showError } from "../../../services/session-runtime.js";
 import {
-  accountShell,
-  command,
-  selectedChild,
-  selectChild,
-  showError,
-} from "../../../services/session-runtime.js";
+  childCommand,
+  childSelection,
+  guardedNavigate,
+  openSelection,
+  requireCurrentChild,
+} from "../child-context.js";
 
 const ACADEMIC_LABELS: Record<string, string> = {
   NOT_REQUIRED: "家庭任务",
@@ -17,10 +17,22 @@ const ACADEMIC_LABELS: Record<string, string> = {
 };
 
 async function load(page: MiniPageInstance) {
+  page.setData({
+    loading: true,
+    error: "",
+    items: [],
+    batchEligibleIds: [],
+    selectedChildId: "",
+    selectionRequired: true,
+  });
   try {
-    const shell = await accountShell();
-    const childId = await selectedChild();
-    const queue = await command<ReviewQueueView>("GET_REVIEW_QUEUE", { kind: "FAMILY", childId });
+    const home = await dashboard();
+    page.setData(childSelection(home));
+    if (home.selectionRequired) return;
+    const queue = await childCommand<ReviewQueueView>(home.selectedChild.id, "GET_REVIEW_QUEUE", {
+      kind: "FAMILY",
+    });
+    await requireCurrentChild(home.selectedChild.id);
     const rows = queue.items.map((item) => {
       const isFamily = "source" in item && item.source === "FAMILY";
       const submissionMode = "submissionMode" in item ? item.submissionMode : "CONFIRM";
@@ -36,15 +48,14 @@ async function load(page: MiniPageInstance) {
       };
     });
     page.setData({
-      children: shell.families
-        .flatMap((f) => f.children)
-        .map((c) => ({ id: c.id, name: c.nickname })),
-      selected: childId,
       items: rows,
       batchEligibleIds: rows.filter((row) => row.batchEligible).map((row) => row.id),
     });
   } catch (error) {
     showError(error);
+    page.setData({ error: error instanceof Error ? error.message : "加载失败" });
+  } finally {
+    page.setData({ loading: false });
   }
 }
 Page({
@@ -53,26 +64,29 @@ Page({
     items: [],
     batchEligibleIds: [] as string[],
     batching: false,
-    selected: "",
+    selectedChildId: "",
+    selectedName: "",
+    selectionRequired: true,
+    selectionMessage: "请选择要操作的孩子",
+    selectionAction: "选择孩子",
+    loading: true,
+    error: "",
   },
-  onShow() {
-    void load(this);
-  },
-  open(event: { currentTarget: { dataset: { id?: string } } }) {
-    if (event.currentTarget.dataset.id)
-      navigate(`/pages/parent/review-detail/index?id=${event.currentTarget.dataset.id}`);
+  async onShow() {
+    await load(this);
   },
   async approveBatch() {
-    if (this.data.batching) return;
+    if (this.data.batching || this.data.selectionRequired || !this.data.selectedChildId) return;
     const ids = (this.data.batchEligibleIds as string[]) || [];
     if (!ids.length) return;
+    const childId = String(this.data.selectedChildId);
     this.setData({ batching: true });
     let approved = 0;
     let failed = 0;
     try {
       for (const assignmentId of ids) {
         try {
-          await command("FAMILY_REVIEW", {
+          await childCommand(childId, "FAMILY_REVIEW", {
             assignmentId,
             decision: "APPROVE",
             note: "一键确认完成",
@@ -94,13 +108,25 @@ Page({
       this.setData({ batching: false });
     }
   },
+  openSelection() {
+    openSelection(this);
+  },
+  open(event: { currentTarget: { dataset: { id?: string } } }) {
+    if (event.currentTarget.dataset.id)
+      guardedNavigate(
+        this,
+        `/pages/parent/review-detail/index?id=${encodeURIComponent(event.currentTarget.dataset.id)}&childId=${encodeURIComponent(String(this.data.selectedChildId))}`,
+      );
+  },
   async selectChild(event: { currentTarget: { dataset: { id?: string } } }) {
-    if (!event.currentTarget.dataset.id) return;
+    if (this.data.loading || !event.currentTarget.dataset.id) return;
+    this.setData({ loading: true });
     try {
       await selectChild(event.currentTarget.dataset.id);
       await load(this);
     } catch (error) {
       showError(error);
+      this.setData({ loading: false });
     }
   },
 });

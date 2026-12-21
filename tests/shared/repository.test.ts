@@ -79,6 +79,7 @@ describe("collection manifest", () => {
     expect(Object.keys(COLLECTIONS).sort()).toEqual(
       [
         "accounts",
+        "aiInvocations",
         "auditLogs",
         "childGroupMemberships",
         "childTrees",
@@ -115,6 +116,7 @@ describe("collection manifest", () => {
         "taskDrafts",
         "taskTemplates",
         "tasks",
+        "teacherActivationCodes",
         "tenantEntitlements",
         "treeCatalog",
         "usageCounters",

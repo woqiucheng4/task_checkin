@@ -1,6 +1,8 @@
 import { command, today, showError } from "../../../services/session-runtime.js";
 import { selectedTeacherGroup } from "../../../services/teacher-runtime.js";
+import { uploadTaskSource } from "../../../services/upload-task-source.js";
 import type { PresentationService } from "../../../../src/application/presentation-service.js";
+import type { CommandResult } from "../../../../src/shared/result.js";
 type Template = Awaited<ReturnType<PresentationService["groupTaskTemplates"]>>[number];
 const categories = [
   { value: "LIFE", label: "生活" },
@@ -12,33 +14,47 @@ const categories = [
   { value: "SPORT", label: "运动" },
   { value: "OTHER", label: "其他" },
 ];
-const WEEKDAYS = [
-  { value: 1, label: "一" },
-  { value: 2, label: "二" },
-  { value: 3, label: "三" },
-  { value: 4, label: "四" },
-  { value: 5, label: "五" },
-  { value: 6, label: "六" },
-  { value: 7, label: "日" },
-];
 
-function isoWeekday(date: string): number {
-  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return day === 0 ? 7 : day;
+async function chooseImageBase64(): Promise<string | undefined> {
+  const selected = await wx.chooseMedia({
+    count: 1,
+    mediaType: ["image"],
+    sourceType: ["album", "camera"],
+  });
+  const filePath = selected.tempFiles[0]?.tempFilePath;
+  if (!filePath) return undefined;
+  return wx.getFileSystemManager().readFileSync(filePath, "base64");
 }
 
-function buildSchedule(kind: string, date: string, weekdays: readonly number[]) {
-  if (kind === "DAILY") return { kind: "DAILY" as const, startDate: date };
-  if (kind === "WEEKLY") {
-    const selected = weekdays.length > 0 ? [...weekdays].sort((a, b) => a - b) : [isoWeekday(date)];
-    return { kind: "WEEKLY" as const, startDate: date, weekdays: selected };
-  }
-  return { kind: "ONCE" as const, date };
+function editorDate(instant: string | undefined, fallback: string): { date: string; time: string } {
+  if (!instant) return { date: fallback, time: "23:59" };
+  const parsed = new Date(instant);
+  if (Number.isNaN(parsed.getTime())) return { date: fallback, time: "23:59" };
+  const local = new Date(parsed.getTime() + 8 * 3600000).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
 }
 
+const teacherClient = {
+  async execute(
+    action: Parameters<typeof command>[0],
+    payload: Readonly<Record<string, unknown>>,
+  ): Promise<CommandResult<unknown>> {
+    try {
+      return { ok: true as const, data: await command(action, payload) };
+    } catch (error) {
+      return {
+        ok: false,
+        error: {
+          code: "CONFLICT",
+          message: error instanceof Error ? error.message : "请求失败，请重试",
+        },
+      };
+    }
+  },
+};
 Page({
   data: {
-    mode: "MANUAL",
+    mode: "OCR",
     categories,
     category: "LANGUAGE",
     categoryIndex: 1,
@@ -55,11 +71,14 @@ Page({
     groupName: "",
     date: today(),
     time: "23:59",
-    scheduleKind: "ONCE",
-    weekdays: [isoWeekday(today())],
-    weekdayOptions: WEEKDAYS.map((day) => ({ ...day, active: day.value === isoWeekday(today()) })),
+    startsDate: today(),
+    startsTime: "00:00",
     submissionMode: "CONFIRM",
     working: false,
+    draftId: "",
+    confidence: "",
+    sourceAssetIds: [] as readonly string[],
+    uploadingImage: false,
   },
   async onLoad() {
     try {
@@ -104,7 +123,7 @@ Page({
       importance: template.importance,
       submissionMode: template.submissionMode,
       allowLateSubmission: template.allowLateSubmission,
-      requireReview: template.requiresAcademicReview,
+      requireReview: true,
     });
   },
   editCategory(event: { detail: { value: string } }) {
@@ -127,65 +146,119 @@ Page({
   editSubmissionMode(event: { detail: { value: string } }) {
     this.setData({ submissionMode: event.detail.value });
   },
-  editReview(event: { detail: { value: boolean } }) {
-    this.setData({ requireReview: event.detail.value });
+  editStartsDate(event: { detail: { value: string } }) {
+    this.setData({ startsDate: event.detail.value });
   },
-  chooseScheduleKind(event: { currentTarget: { dataset: { kind?: string } } }) {
-    const kind = event.currentTarget.dataset.kind;
-    if (kind === "ONCE" || kind === "DAILY" || kind === "WEEKLY") {
-      this.setData({ scheduleKind: kind });
+  editStartsTime(event: { detail: { value: string } }) {
+    this.setData({ startsTime: event.detail.value });
+  },
+  async recognizePhoto() {
+    const sourceAssetIds = this.data.sourceAssetIds as readonly string[];
+    if (this.data.working || this.data.uploadingImage === true || sourceAssetIds.length >= 3) {
+      if (sourceAssetIds.length >= 3) wx.showToast({ icon: "none", title: "最多上传 3 张图片" });
+      return;
+    }
+    this.setData({ uploadingImage: true });
+    try {
+      const group = await selectedTeacherGroup();
+      if (!group.organizationId) throw new Error("请先激活教师工作空间并选择学习小组");
+      const base64 = await chooseImageBase64();
+      if (!base64) return;
+      const assetId = await uploadTaskSource(
+        teacherClient,
+        { kind: "ORGANIZATION", organizationId: group.organizationId },
+        base64,
+      );
+      this.setData({ sourceAssetIds: [...sourceAssetIds, assetId] });
+      const draft = await command<{
+        id: string;
+        title?: string;
+        description?: string;
+        category?: string;
+        dueAt?: string;
+        startsAt?: string;
+        submissionMode?: string;
+        confidence?: number;
+      }>("RECOGNIZE_TASK_DRAFT", { assetId });
+      const deadline = editorDate(draft.dueAt, String(this.data.date));
+      const starts = draft.startsAt
+        ? editorDate(draft.startsAt, String(this.data.startsDate))
+        : undefined;
+      const categoryIndex = categories.findIndex((item) => item.value === draft.category);
+      this.setData({
+        category: draft.category ?? this.data.category,
+        categoryIndex: categoryIndex >= 0 ? categoryIndex : this.data.categoryIndex,
+        confidence:
+          typeof draft.confidence === "number"
+            ? `识别置信度 ${Math.round(draft.confidence * 100)}%，请逐项确认`
+            : "识别结果仅供参考，请逐项确认",
+        date: deadline.date,
+        ...(starts ? { startsDate: starts.date, startsTime: starts.time } : {}),
+        description: draft.description ?? this.data.description,
+        draftId: draft.id,
+        mode: "MANUAL",
+        submissionMode: draft.submissionMode ?? this.data.submissionMode,
+        time: deadline.time,
+        title: draft.title ?? this.data.title,
+      });
+    } catch (error) {
+      showError(error);
+    } finally {
+      this.setData({ uploadingImage: false });
     }
   },
-  toggleWeekday(event: { currentTarget: { dataset: { day?: number | string } } }) {
-    const day = Number(event.currentTarget.dataset.day);
-    if (!Number.isInteger(day) || day < 1 || day > 7) return;
-    const current = (this.data.weekdays as number[]) || [];
-    const next = current.includes(day)
-      ? current.length > 1
-        ? current.filter((item) => item !== day)
-        : current
-      : [...current, day].sort((a, b) => a - b);
-    this.setData({
-      weekdays: next,
-      weekdayOptions: WEEKDAYS.map((item) => ({ ...item, active: next.includes(item.value) })),
-    });
-  },
-  recognizePhoto() {
-    wx.showToast({ icon: "none", title: "识别服务尚未配置，请手动填写" });
-  },
   async publish() {
-    if (this.data.working) return;
+    if (this.data.working || this.data.uploadingImage) return;
     const title = String(this.data.title || "").trim();
     if (!title) {
       wx.showToast({ icon: "none", title: "请填写任务名称" });
       return;
     }
     this.setData({ working: true });
+    const snapshot: Record<string, unknown> = {
+      ...this.data,
+      sourceAssetIds: [...(this.data.sourceAssetIds as readonly string[])],
+    };
     try {
       const group = await selectedTeacherGroup();
-      const date = String(this.data.date);
-      const schedule = buildSchedule(
-        String(this.data.scheduleKind || "ONCE"),
-        date,
-        (this.data.weekdays as number[]) || [],
-      );
-      await command("PUBLISH_GROUP_TASK", {
-        allowLateSubmission: this.data.allowLateSubmission === true,
-        category: this.data.category,
-        description: String(this.data.description || ""),
-        dueAt: new Date(`${date}T${this.data.time}:00+08:00`).toISOString(),
-        estimatedMinutes: this.data.estimatedMinutes,
-        groupId: group.id,
-        importance: this.data.importance,
-        occurrenceDate: date,
-        requiresAcademicReview: this.data.requireReview === true,
-        schedule,
-        startsAt: new Date(`${date}T00:00:00+08:00`).toISOString(),
-        submissionMode: this.data.submissionMode,
+      const date = String(snapshot.date);
+      const fields = {
+        category: snapshot.category,
+        description: String(snapshot.description || ""),
+        dueAt: new Date(`${date}T${snapshot.time}:00+08:00`).toISOString(),
+        startsAt: new Date(`${snapshot.startsDate}T${snapshot.startsTime}:00+08:00`).toISOString(),
+        submissionMode: snapshot.submissionMode,
         title,
-      });
+      };
+      if (snapshot.draftId) {
+        await command("EDIT_TASK_DRAFT", { draftId: snapshot.draftId, ...fields });
+        await command("PUBLISH_TASK_DRAFT", {
+          allowLateSubmission: snapshot.allowLateSubmission === true,
+          draftId: snapshot.draftId,
+          estimatedMinutes: snapshot.estimatedMinutes,
+          groupId: group.id,
+          importance: snapshot.importance,
+          occurrenceDate: date,
+          requiresAcademicReview: true,
+          schedule: { date, kind: "ONCE" },
+          sourceAssetIds: snapshot.sourceAssetIds,
+        });
+      } else
+        await command("PUBLISH_GROUP_TASK", {
+          allowLateSubmission: snapshot.allowLateSubmission === true,
+          ...fields,
+          estimatedMinutes: snapshot.estimatedMinutes,
+          groupId: group.id,
+          importance: snapshot.importance,
+          occurrenceDate: date,
+          requiresAcademicReview: true,
+          schedule: { date, kind: "ONCE" },
+          sourceAssetIds: snapshot.sourceAssetIds,
+        });
       wx.showToast({ icon: "success", title: "任务已发布" });
-      wx.navigateBack();
+      wx.navigateBack({
+        fail: () => wx.redirectTo({ url: "/pages/teacher/tasks/index" }),
+      });
     } catch (error) {
       showError(error);
     } finally {

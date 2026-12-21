@@ -16,7 +16,7 @@ import type {
 } from "./presentation-models.js";
 import type { ApplicationDependencies } from "./ports.js";
 import { ViewModelService } from "./view-models.js";
-import type { ActorContext, Child } from "../domain/model.js";
+import type { ActorContext, Child, ChildGroupMembership } from "../domain/model.js";
 import { AccessPolicy } from "../domain/policy.js";
 import { DomainError } from "../shared/errors.js";
 
@@ -30,6 +30,8 @@ export class PresentationService {
   }
 
   async accountShell(actor: ActorContext): Promise<AccountShellView> {
+    const account = await this.dependencies.repository.read("accounts", actor.accountId);
+    if (account?.status !== "ACTIVE") throw new DomainError("UNAUTHORIZED", "账号不存在或已停用");
     const familyMemberships = await this.dependencies.repository.query("familyMembers", {
       accountId: actor.accountId,
       status: "ACTIVE",
@@ -62,11 +64,11 @@ export class PresentationService {
     );
     const organizations = await Promise.all(
       organizationMemberships.map(async (membership) => {
-        const organization = await this.requireRecord(
+        const organization = await this.dependencies.repository.read(
           "organizations",
           membership.organizationId,
-          "机构不存在",
         );
+        if (organization?.status !== "ACTIVE") return undefined;
         return {
           id: organization.id,
           name: organization.name,
@@ -77,9 +79,16 @@ export class PresentationService {
     );
 
     return {
+      account: {
+        ...(account.displayName === undefined ? {} : { displayName: account.displayName }),
+        ...(account.avatarAssetId === undefined ? {} : { avatarAssetId: account.avatarAssetId }),
+      },
       families: families.sort(byName),
       groups: (await this.groupRoles(actor)).sort(byName),
-      organizations: organizations.sort(byName),
+      organizations:
+        actor.mode === "ACCOUNT"
+          ? organizations.filter((organization) => organization !== undefined).sort(byName)
+          : [],
     };
   }
 
@@ -112,9 +121,7 @@ export class PresentationService {
   }
 
   async childGroups(actor: ActorContext, childId: string) {
-    if (actor.mode !== "ACCOUNT" && !(actor.mode === "CHILD" && actor.childId === childId))
-      throw new DomainError("FORBIDDEN", "不能读取其他孩子的分组");
-    await this.policy.requireGuardian(actor, childId);
+    await this.policy.requireChildScope(actor, childId);
     const memberships = await this.dependencies.repository.query("childGroupMemberships", {
       childId,
       status: "ACTIVE",
@@ -156,7 +163,7 @@ export class PresentationService {
     actor: ActorContext,
     input: { readonly childId: string; readonly date: string },
   ): Promise<ParentDashboardView> {
-    const guardian = await this.policy.requireGuardian(actor, input.childId);
+    const guardian = await this.policy.requireChildScope(actor, input.childId);
     const child = await this.requireRecord("children", input.childId, "孩子不存在");
     const family = await this.requireRecord("families", guardian.familyId, "家庭不存在");
     const links = await this.dependencies.repository.query("guardianLinks", {
@@ -170,12 +177,7 @@ export class PresentationService {
         return childOption(linkedChild, linkedChild.id === child.id);
       }),
     );
-    const childActor: ActorContext = {
-      accountId: actor.accountId,
-      childId: child.id,
-      mode: "CHILD",
-    };
-    const today = await this.views.childToday(childActor, input.date);
+    const today = await this.views.childToday(actor, input.date, child.id);
     const items = await Promise.all(
       [...today.mustDo, ...today.familyFocus, ...today.challenges].map((item) =>
         this.presentationTask(item.assignmentId),
@@ -227,7 +229,7 @@ export class PresentationService {
     actor: ActorContext,
     input: { readonly childId: string },
   ): Promise<ParentTaskCenterView> {
-    await this.policy.requireGuardian(actor, input.childId);
+    await this.policy.requireChildScope(actor, input.childId);
     const child = await this.requireRecord("children", input.childId, "孩子不存在");
     const assignments = await this.dependencies.repository.query("taskAssignments", {
       childId: input.childId,
@@ -243,7 +245,7 @@ export class PresentationService {
 
   async reviewQueue(actor: ActorContext, input: ReviewQueueInput): Promise<ReviewQueueView> {
     if (input.kind === "FAMILY") {
-      await this.policy.requireGuardian(actor, input.childId);
+      await this.policy.requireChildScope(actor, input.childId);
       const child = await this.requireRecord("children", input.childId, "孩子不存在");
       const assignments = await this.dependencies.repository.query(
         "taskAssignments",
@@ -252,9 +254,15 @@ export class PresentationService {
           assignment.taskState === "SUBMITTED" &&
           ["PROTECTED", "PENDING_CONFIRMATION"].includes(assignment.rewardState),
       );
+      const familyAssignments = [];
+      for (const assignment of assignments) {
+        const task = await this.requireRecord("tasks", assignment.taskId, "任务不存在");
+        if (task.source === "FAMILY") {
+          familyAssignments.push({ assignment, task });
+        }
+      }
       const items = await Promise.all(
-        assignments.map(async (assignment) => {
-          const task = await this.requireRecord("tasks", assignment.taskId, "任务不存在");
+        familyAssignments.map(async ({ assignment, task }) => {
           const latest = (
             await this.dependencies.repository.query("submissions", { assignmentId: assignment.id })
           ).sort((left, right) => right.revision - left.revision)[0];
@@ -303,6 +311,8 @@ export class PresentationService {
           await this.dependencies.repository.query("organizationMembers", {
             organizationId: access.organizationId,
             organizationMemberId,
+            childId: assignment.childId,
+            memberType: "CHILD",
             status: "ACTIVE",
           })
         )[0];
@@ -313,7 +323,15 @@ export class PresentationService {
         return {
           academicState: assignment.academicState,
           assignmentId: assignment.id,
-          childLabel: member.displayName,
+          childLabel: (
+            await this.disclosedChild(
+              activeMemberships.find(
+                (membership) =>
+                  membership.organizationMemberId === organizationMemberId &&
+                  membership.childId === assignment.childId,
+              ),
+            )
+          ).displayName,
           organizationMemberId,
           ...(submittedAt === undefined ? {} : { submittedAt }),
           title: task.title,
@@ -354,6 +372,7 @@ export class PresentationService {
     const access = await this.requireGroupAccess(actor, input.groupId);
     const memberships = await this.dependencies.repository.query("childGroupMemberships", {
       groupId: input.groupId,
+      organizationId: access.organizationId,
       status: "ACTIVE",
     });
     const activeIds = new Set(memberships.map((member) => member.organizationMemberId));
@@ -374,6 +393,8 @@ export class PresentationService {
           await this.dependencies.repository.query("organizationMembers", {
             organizationId: access.organizationId,
             organizationMemberId,
+            childId: assignment.childId,
+            memberType: "CHILD",
             status: "ACTIVE",
           })
         )[0];
@@ -382,7 +403,15 @@ export class PresentationService {
           id: assignment.id,
           taskId: task.id,
           title: task.title,
-          name: member.displayName,
+          name: (
+            await this.disclosedChild(
+              memberships.find(
+                (membership) =>
+                  membership.organizationMemberId === organizationMemberId &&
+                  membership.childId === assignment.childId,
+              ),
+            )
+          ).displayName,
           taskState: assignment.taskState,
           academicState: assignment.academicState,
           submittedAt: (await this.latestSubmissionAt(assignment.id)) || "",
@@ -446,6 +475,7 @@ export class PresentationService {
     );
     const memberships = await this.dependencies.repository.query("childGroupMemberships", {
       groupId: input.groupId,
+      organizationId: role.organizationId,
       status: "ACTIVE",
     });
     const members = await Promise.all(
@@ -454,6 +484,8 @@ export class PresentationService {
           await this.dependencies.repository.query("organizationMembers", {
             organizationId: role.organizationId,
             organizationMemberId: membership.organizationMemberId,
+            childId: membership.childId,
+            memberType: "CHILD",
             status: "ACTIVE",
           })
         )[0];
@@ -461,8 +493,7 @@ export class PresentationService {
           throw new DomainError("NOT_FOUND", "机构成员不存在");
         }
         return {
-          displayName: member.displayName,
-          ...(member.grade === undefined ? {} : { grade: member.grade }),
+          ...(await this.disclosedChild(membership)),
           organizationMemberId: member.organizationMemberId,
         };
       }),
@@ -639,12 +670,26 @@ export class PresentationService {
   }
 
   private async groupRoles(actor: ActorContext): Promise<GroupRoleView[]> {
+    if (actor.mode !== "ACCOUNT") return [];
     const bindings = await this.dependencies.repository.query("groupRoleBindings", {
       accountId: actor.accountId,
       status: "ACTIVE",
     });
-    const roles: GroupRoleView[] = await Promise.all(
+    const candidates = await Promise.all(
       bindings.map(async (binding) => {
+        try {
+          const current = await this.policy.requireGroupRole(actor, binding.groupId, [
+            binding.role,
+          ]);
+          if (current.organizationId !== binding.organizationId) return undefined;
+        } catch (error) {
+          if (
+            error instanceof DomainError &&
+            (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+          )
+            return undefined;
+          throw error;
+        }
         const group = await this.requireRecord("groups", binding.groupId, "分组不存在");
         const organization = await this.requireRecord(
           "organizations",
@@ -660,6 +705,7 @@ export class PresentationService {
         };
       }),
     );
+    const roles: GroupRoleView[] = candidates.filter((role) => role !== undefined);
     const admins = await this.dependencies.repository.query("organizationMembers", {
       accountId: actor.accountId,
       memberType: "ADULT",
@@ -667,12 +713,11 @@ export class PresentationService {
       status: "ACTIVE",
     });
     for (const admin of admins) {
-      const organization = await this.requireRecord(
+      const organization = await this.dependencies.repository.read(
         "organizations",
         admin.organizationId,
-        "机构不存在",
       );
-      if (organization.status !== "ACTIVE") continue;
+      if (organization?.status !== "ACTIVE") continue;
       const groups = await this.dependencies.repository.query("groups", {
         organizationId: organization.id,
         status: "ACTIVE",
@@ -690,22 +735,22 @@ export class PresentationService {
     return roles;
   }
 
+  private async disclosedChild(
+    membership: ChildGroupMembership | undefined,
+  ): Promise<{ displayName: string; grade?: number }> {
+    if (membership?.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "孩子分组授权已失效");
+    const child = await this.requireRecord("children", membership.childId, "孩子不存在");
+    return {
+      displayName: membership.disclosure.displayName ? child.nickname : "未披露昵称",
+      ...(membership.disclosure.grade && child.grade !== undefined ? { grade: child.grade } : {}),
+    };
+  }
+
   private async requireGroupAccess(
     actor: ActorContext,
     groupId: string,
   ): Promise<{ organizationId: string }> {
-    if (actor.mode !== "ACCOUNT") throw new DomainError("FORBIDDEN", "请使用教师或机构管理员身份");
-    const group = await this.requireRecord("groups", groupId, "分组不存在");
-    if (group.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "分组已停用");
-    try {
-      return await this.policy.requireGroupRole(actor, groupId);
-    } catch (error) {
-      if (!(error instanceof DomainError) || error.code !== "FORBIDDEN") throw error;
-      await this.policy.requireOrganizationRole(actor, group.organizationId, [
-        "ORGANIZATION_ADMIN",
-      ]);
-      return { organizationId: group.organizationId };
-    }
+    return this.policy.requireGroupAccess(actor, groupId);
   }
 
   private async presentationTask(assignmentId: string): Promise<PresentationTaskItemView> {
@@ -719,6 +764,7 @@ export class PresentationService {
       academicState: assignment.academicState,
       assignmentId: assignment.id,
       category: task.category,
+      sourceAssetIds: task.sourceAssetIds ?? [],
       ...(task.description === undefined ? {} : { description: task.description }),
       dueAt: task.dueAt,
       ...(assignment.familyFocusRank === undefined

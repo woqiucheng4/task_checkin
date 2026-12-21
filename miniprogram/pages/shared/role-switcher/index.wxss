@@ -3,12 +3,3 @@
 .note { margin: 10rpx 0 36rpx; color: #6c7068; font-size: 24rpx; }
 .role { display: grid; grid-template-columns: 52rpx 1fr 36rpx; align-items: center; gap: 14rpx; width: 100%; min-height: 106rpx; margin: 0 0 18rpx; padding: 20rpx 24rpx; border: 2rpx solid #d9d6ca; border-radius: 18rpx; background: #fffdf7; color: #20231e; font-size: 28rpx; text-align: left; }
 .role--selected { border-color: #b8c7a5; background: #f2f3e4; color: #174e2a; font-weight: 700; }
-.gate-mask { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 36rpx; background: rgba(32, 35, 30, 0.45); z-index: 99; }
-.gate-card { width: 100%; padding: 32rpx; border-radius: 20rpx; background: #fffdf7; border: 2rpx solid #d9d6ca; }
-.gate-card__title { color: #174e2a; font-size: 32rpx; font-weight: 700; }
-.gate-card__note { margin: 12rpx 0 20rpx; color: #4f544c; font-size: 26rpx; }
-.gate-card__input { min-height: 84rpx; padding: 0 20rpx; border: 2rpx solid #d9d6ca; border-radius: 14rpx; background: #faf7ee; font-size: 28rpx; }
-.gate-card__error { margin-top: 10rpx; color: #c5482e; font-size: 22rpx; }
-.gate-card__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; margin-top: 24rpx; }
-.gate-card__cancel { min-height: 88rpx; border: 2rpx solid #d9d6ca; border-radius: 16rpx; background: #faf7ee; color: #4f544c; font-size: 26rpx; }
-.gate-card__confirm { min-height: 88rpx; border: 0; border-radius: 16rpx; background: #174e2a; color: #fffdf7; font-size: 26rpx; font-weight: 600; }

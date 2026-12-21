@@ -13,6 +13,7 @@ import type {
 } from "../domain/model.js";
 import { AccessPolicy } from "../domain/policy.js";
 import { DomainError } from "../shared/errors.js";
+import { TeacherActivationService } from "./teacher-activation-service.js";
 
 interface RequestBase {
   readonly requestId: string;
@@ -29,6 +30,53 @@ export class IdentityService {
 
   constructor(private readonly dependencies: ApplicationDependencies) {
     this.policy = new AccessPolicy(dependencies.repository);
+  }
+
+  async activateTeacherWorkspace(
+    actor: ActorContext,
+    input: RequestBase & { readonly code: string; readonly workspaceName: string },
+  ): Promise<Organization> {
+    if (typeof input.workspaceName !== "string")
+      throw new DomainError("INVALID_INPUT", "工作空间名称无效");
+    requireName(input.workspaceName, "工作空间名称");
+    return new TeacherActivationService(this.dependencies).consume(
+      actor,
+      input.code,
+      input.requestId,
+      async (tx) => {
+        const now = this.dependencies.clock.now();
+        const workspace: Organization = {
+          id: this.dependencies.ids.next("organization"),
+          createdAt: now,
+          name: input.workspaceName.trim(),
+          status: "ACTIVE",
+          type: "TEACHER_WORKSPACE",
+          updatedAt: now,
+        };
+        await tx.insert("organizations", workspace);
+        await tx.insert("organizationMembers", {
+          id: this.dependencies.ids.next("organization_member"),
+          accountId: actor.accountId,
+          createdAt: now,
+          displayName: workspace.name,
+          memberType: "ADULT",
+          organizationId: workspace.id,
+          organizationMemberId: this.dependencies.ids.next("organization_person"),
+          organizationRole: "ORGANIZATION_ADMIN",
+          status: "ACTIVE",
+          updatedAt: now,
+        });
+        await this.audit(tx, {
+          action: "TEACHER_WORKSPACE_CREATED",
+          actorAccountId: actor.accountId,
+          requestId: input.requestId,
+          resourceId: workspace.id,
+          resourceType: "ORGANIZATION",
+          tenantScope: { kind: "ORGANIZATION", organizationId: workspace.id },
+        });
+        return workspace;
+      },
+    );
   }
 
   async createAccount(input: RequestBase & { readonly openId: string }): Promise<Account> {
@@ -60,6 +108,52 @@ export class IdentityService {
         tenantScope: { kind: "PLATFORM" },
       });
       return account;
+    });
+  }
+
+  /**
+   * Profile data is deliberately opt-in.  The Mini Program only reaches this
+   * command after the user has selected an avatar or typed a nickname.
+   */
+  async updateAccountProfile(
+    actor: ActorContext,
+    input: RequestBase & { readonly displayName?: string; readonly avatarAssetId?: string },
+  ): Promise<Account> {
+    await this.requireActiveAccount(actor);
+    requireRequestId(input.requestId);
+    if (input.displayName === undefined && input.avatarAssetId === undefined) {
+      throw new DomainError("INVALID_INPUT", "请至少填写昵称或选择头像");
+    }
+    if (input.displayName !== undefined) requireName(input.displayName, "昵称");
+    if (input.avatarAssetId !== undefined) {
+      const avatar = await this.dependencies.repository.read("mediaAssets", input.avatarAssetId);
+      if (
+        avatar?.status !== "ACTIVE" ||
+        avatar.purpose !== "AVATAR" ||
+        avatar.uploaderAccountId !== actor.accountId ||
+        avatar.ownerScope.kind !== "PLATFORM" ||
+        !avatar.storageKey.startsWith("task-checkin/account/")
+      ) {
+        throw new DomainError("FORBIDDEN", "头像不属于当前账号");
+      }
+    }
+    return this.dependencies.repository.transaction(async (tx) => {
+      const account = await tx.read("accounts", actor.accountId);
+      if (account?.status !== "ACTIVE") throw new DomainError("UNAUTHORIZED", "账号不存在或已停用");
+      const updated = await tx.update("accounts", account.id, {
+        ...(input.displayName === undefined ? {} : { displayName: input.displayName.trim() }),
+        ...(input.avatarAssetId === undefined ? {} : { avatarAssetId: input.avatarAssetId }),
+        updatedAt: this.dependencies.clock.now(),
+      });
+      await this.audit(tx, {
+        action: "ACCOUNT_PROFILE_UPDATED",
+        actorAccountId: actor.accountId,
+        requestId: input.requestId,
+        resourceId: account.id,
+        resourceType: "ACCOUNT",
+        tenantScope: { kind: "PLATFORM" },
+      });
+      return updated;
     });
   }
 
@@ -225,6 +319,19 @@ export class IdentityService {
     },
   ): Promise<Group> {
     await this.policy.requireOrganizationRole(actor, input.organizationId, ["ORGANIZATION_ADMIN"]);
+    const organization = await this.dependencies.repository.read(
+      "organizations",
+      input.organizationId,
+    );
+    if (organization?.status !== "ACTIVE") {
+      throw new DomainError("NOT_FOUND", "机构不存在或已停用");
+    }
+    if (organization.type === "TEACHER_WORKSPACE" && input.type !== "LEARNING_GROUP") {
+      throw new DomainError("FORBIDDEN", "教师工作空间只能创建学习小组");
+    }
+    if (organization.type !== "TEACHER_WORKSPACE" && input.type === "LEARNING_GROUP") {
+      throw new DomainError("FORBIDDEN", "学习小组只能在教师工作空间创建");
+    }
     requireName(input.name, "分组名称");
     requireRequestId(input.requestId);
     const now = this.dependencies.clock.now();
@@ -241,6 +348,16 @@ export class IdentityService {
 
     return this.dependencies.repository.transaction(async (tx) => {
       await tx.insert("groups", group);
+      await tx.insert("groupRoleBindings", {
+        id: this.dependencies.ids.next("group_role"),
+        accountId: actor.accountId,
+        createdAt: now,
+        groupId: group.id,
+        organizationId: group.organizationId,
+        role: "TEACHER",
+        status: "ACTIVE",
+        updatedAt: now,
+      });
       await this.audit(tx, {
         action: "GROUP_CREATED",
         actorAccountId: actor.accountId,
@@ -291,6 +408,28 @@ export class IdentityService {
           updatedAt: now,
         });
       }
+      const existingBinding = (
+        await tx.query("groupRoleBindings", {
+          accountId: input.accountId,
+          groupId: group.id,
+        })
+      )[0];
+      if (existingBinding !== undefined) {
+        const updated = await tx.update("groupRoleBindings", existingBinding.id, {
+          role: input.role,
+          status: "ACTIVE",
+          updatedAt: now,
+        });
+        await this.audit(tx, {
+          action: "GROUP_ROLE_BOUND",
+          actorAccountId: actor.accountId,
+          requestId: input.requestId,
+          resourceId: updated.id,
+          resourceType: "GROUP_ROLE_BINDING",
+          tenantScope: { kind: "ORGANIZATION", organizationId: group.organizationId },
+        });
+        return updated;
+      }
       const binding: GroupRoleBinding = {
         id: this.dependencies.ids.next("group_role"),
         accountId: input.accountId,
@@ -318,16 +457,27 @@ export class IdentityService {
     actor: ActorContext,
     organizationMemberId: string,
   ): Promise<OrganizationChildView> {
-    const { member } = await this.policy.requireOrganizationChild(actor, organizationMemberId);
+    const { member, memberships } = await this.policy.requireOrganizationChild(
+      actor,
+      organizationMemberId,
+    );
+    const child =
+      member.childId === undefined
+        ? undefined
+        : await this.dependencies.repository.read("children", member.childId);
     return {
-      displayName: member.displayName,
-      grade: member.grade,
+      displayName: memberships.some((membership) => membership.disclosure.displayName)
+        ? member.displayName
+        : "未披露昵称",
+      grade: memberships.some((membership) => membership.disclosure.grade)
+        ? child?.grade
+        : undefined,
       organizationMemberId: member.organizationMemberId,
     };
   }
 
   private async requireActiveAccount(actor: ActorContext): Promise<Account> {
-    if (actor.mode !== "ACCOUNT" && actor.mode !== "CHILD") {
+    if (actor.mode !== "ACCOUNT") {
       throw new DomainError("FORBIDDEN", "当前身份不是普通账号");
     }
     const account = await this.dependencies.repository.read("accounts", actor.accountId);

@@ -1,4 +1,7 @@
-declare const App: (options: { readonly onLaunch?: () => void }) => void;
+declare const App: (options: {
+  readonly onLaunch?: () => void;
+  readonly onPageNotFound?: (query: { readonly path: string }) => void;
+}) => void;
 interface MiniPageInstance {
   readonly data: Readonly<Record<string, unknown>>;
   setData(data: object): void;
@@ -32,6 +35,13 @@ interface MiniCloud {
   init(): Promise<void>;
 }
 declare const wx: {
+  getUserProfile(input: {
+    readonly desc: string;
+  }): Promise<{ readonly userInfo: { readonly avatarUrl?: string; readonly nickName?: string } }>;
+  downloadFile(input: { readonly url: string }): Promise<{
+    readonly statusCode: number;
+    readonly tempFilePath: string;
+  }>;
   getFileSystemManager(): { readFileSync(path: string, encoding: "base64"): string };
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, value: unknown): void;
@@ -90,7 +100,7 @@ declare const wx: {
     onEnded(callback: () => void): void;
     onError(callback: (err: unknown) => void): void;
   };
-  navigateBack(input?: { readonly delta?: number }): void;
+  navigateBack(input?: { readonly delta?: number; readonly fail?: () => void }): void;
   navigateTo(input: { readonly url: string }): void;
   redirectTo(input: { readonly url: string }): void;
   reLaunch(input: { readonly url: string }): void;

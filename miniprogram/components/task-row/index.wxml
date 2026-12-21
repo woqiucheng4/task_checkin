@@ -7,6 +7,7 @@
       <text class="task__source task__source--{{item.sourceTone}}">{{item.sourceLabel}}</text>
       <text class="task__title">{{item.title}}</text>
     </view>
+    <view wx:if="{{item.description}}" class="task__description">{{item.description}}</view>
     <view class="task__due">{{item.dueLabel}}</view>
   </view>
   <button
@@ -15,7 +16,8 @@
     bindtap="activate"
   >{{item.action.label}}</button>
   <button wx:else class="task__status" bindtap="activate">
-    <text>{{item.action.label}}</text>
-    <t-icon name="chevron-right" size="32rpx" color="#59615A" />
+    <text class="task__status-title">{{item.action.label}}</text>
+    <text wx:if="{{item.statusDetail}}" class="task__status-detail">{{item.statusDetail}}</text>
+    <t-icon class="task__status-arrow" name="chevron-right" size="32rpx" color="#59615A" />
   </button>
 </view>

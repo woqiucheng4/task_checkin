@@ -2,15 +2,23 @@ import type {
   ParentTaskCenterView,
   PresentationTaskItemView,
 } from "../../../../src/application/presentation-models.js";
+import { buildNavigation, buildParentTaskRow } from "../../../presentation/page-models.js";
 import {
   command,
-  selectedChild,
+  dashboard,
+  selectChild,
   selectedFamily,
   showError,
   today,
 } from "../../../services/session-runtime.js";
-import { buildNavigation, buildTaskRow } from "../../../presentation/page-models.js";
-import { navigate, replace } from "../../../services/page-runtime.js";
+import {
+  childCommand,
+  childSelection,
+  guardedNavigate,
+  openSelection,
+  requireCurrentChild,
+  taskPath,
+} from "../child-context.js";
 
 function dateOf(item: PresentationTaskItemView): string {
   const raw = item.startsAt || item.dueAt || "";
@@ -41,17 +49,29 @@ function findYesterdayFamilyTasks(
   });
 }
 
-async function loadTasks(page: MiniPageInstance): Promise<void> {
-  page.setData({ loading: true, error: "" });
+async function load(page: MiniPageInstance) {
+  page.setData({
+    loading: true,
+    error: "",
+    tasks: [],
+    allTasks: [],
+    yesterdayCount: 0,
+    selectedChildId: "",
+    selectionRequired: true,
+  });
   try {
+    const view = await dashboard();
+    page.setData(childSelection(view));
+    if (view.selectionRequired) return;
     const currentDate = today();
-    const result = await command<ParentTaskCenterView>("GET_PARENT_TASK_CENTER", {
-      childId: await selectedChild(),
-    });
+    const result = await childCommand<ParentTaskCenterView>(
+      view.selectedChild.id,
+      "GET_PARENT_TASK_CENTER",
+    );
+    await requireCurrentChild(view.selectedChild.id);
     const reusable = findYesterdayFamilyTasks(result.items, currentDate);
     page.setData({
       allTasks: result.items,
-      child: result.child.nickname,
       date: currentDate,
       yesterdayCount: reusable.length,
     });
@@ -72,22 +92,21 @@ Page({
     allTasks: [],
     yesterdayCount: 0,
     reusing: false,
-    child: "",
+    children: [],
+    selectedChildId: "",
+    selectedName: "",
+    selectionRequired: true,
+    selectionMessage: "请选择要操作的孩子",
+    selectionAction: "选择孩子",
     date: today(),
     loading: true,
     error: "",
   },
   async onShow() {
-    await loadTasks(this);
-  },
-  chooseFilter(event: {
-    readonly currentTarget: { readonly dataset: { readonly filter?: string } };
-  }) {
-    const filter = event.currentTarget.dataset.filter;
-    if (filter !== undefined) display(this, filter);
+    await load(this);
   },
   async reuseYesterday() {
-    if (this.data.reusing) return;
+    if (this.data.reusing || this.data.selectionRequired || !this.data.selectedChildId) return;
     const currentDate = today();
     const candidates = findYesterdayFamilyTasks(
       (this.data.allTasks as PresentationTaskItemView[]) || [],
@@ -100,7 +119,7 @@ Page({
     this.setData({ reusing: true });
     try {
       const family = await selectedFamily();
-      const childId = await selectedChild();
+      const childId = String(this.data.selectedChildId);
       let created = 0;
       for (const task of candidates) {
         await command("PUBLISH_FAMILY_TASK", {
@@ -122,23 +141,38 @@ Page({
         created += 1;
       }
       wx.showToast({ icon: "success", title: `已复制 ${created} 项到今天` });
-      await loadTasks(this);
+      await load(this);
     } catch (error) {
       showError(error);
     } finally {
       this.setData({ reusing: false });
     }
   },
+  async selectChild(event: { currentTarget: { dataset: { id?: string } } }) {
+    if (this.data.loading || !event.currentTarget.dataset.id) return;
+    this.setData({ loading: true });
+    try {
+      await selectChild(event.currentTarget.dataset.id);
+      await load(this);
+    } catch (error) {
+      showError(error);
+      this.setData({ loading: false });
+    }
+  },
+  chooseFilter(event: { currentTarget: { dataset: { filter?: string } } }) {
+    if (event.currentTarget.dataset.filter) display(this, event.currentTarget.dataset.filter);
+  },
+  openSelection() {
+    openSelection(this);
+  },
   createTask() {
-    navigate("/pages/parent/task-editor/index");
+    guardedNavigate(this, "/pages/parent/task-editor/index");
   },
-  navigateTab(event: { readonly detail: { readonly path?: string } }) {
-    const path = event.detail.path;
-    if (path !== undefined) replace(path);
+  navigateTab(event: { detail: { path?: string } }) {
+    if (event.detail.path) guardedNavigate(this, event.detail.path, true);
   },
-  openTask(event: { readonly detail: { readonly assignmentId?: string } }) {
-    const id = event.detail.assignmentId;
-    if (id !== undefined) navigate(`/pages/parent/review-detail/index?id=${id}`);
+  openTask(event: { detail: { assignmentId?: string } }) {
+    if (event.detail.assignmentId) guardedNavigate(this, taskPath(this, event.detail.assignmentId));
   },
 });
 
@@ -148,6 +182,9 @@ function display(page: MiniPageInstance, filter: string): void {
     filter,
     tasks: all
       .filter((task) => filter === "ALL" || task.source === filter)
-      .map((task) => ({ ...buildTaskRow(task), focus: task.importance === "REQUIRED" })),
+      .map((task) => ({
+        ...buildParentTaskRow(task),
+        focus: task.importance === "REQUIRED",
+      })),
   });
 }

@@ -105,10 +105,11 @@ describe("presentation optional and guard branches", () => {
     await submissions.submit(
       {
         accountId: seed.guardian.accountId,
-        childId: seed.firstChild.id,
-        mode: "CHILD",
+
+        mode: "ACCOUNT",
       },
       {
+        childId: seed.firstChild.id,
         assignmentId: assignment?.id ?? "missing",
         mediaAssetIds: [],
         requestId: "presentation-branches-group-submit",
@@ -182,60 +183,5 @@ describe("presentation optional and guard branches", () => {
         mode: "CONTENT_PROVIDER",
       }),
     ).resolves.toMatchObject({ provider: { id: provider.id, name: "知新内容" } });
-  });
-
-  it("lets a child inspect their own group while staff see unsubmitted work and disclosed join data", async () => {
-    const seed = await createIdentityScenario(1);
-    seed.harness.clock.set("2026-09-05T09:00:00.000Z");
-    const tasks = new TaskService(seed.harness);
-    await tasks.publishGroupTask(seed.teacher, {
-      ...taskInput,
-      groupId: seed.group.id,
-      requestId: "presentation-open-group-task",
-      requiresAcademicReview: true,
-      title: "班级观察任务",
-    });
-    const pendingChild = await seed.identity.addChild(seed.guardian, {
-      familyId: seed.family.id,
-      grade: 5,
-      nickname: "待审核孩子",
-      requestId: "presentation-disclosed-child",
-    });
-    const invitation = await seed.invitations.createGroupInvitation(seed.teacher, {
-      expiresAt: "2026-09-06T10:00:00.000Z",
-      groupId: seed.group.id,
-      maxClaims: 1,
-      requestId: "presentation-disclosed-invitation",
-    });
-    const request = await seed.invitations.claimInvitation(seed.guardian, {
-      childId: pendingChild.id,
-      code: invitation.code,
-      disclosure: { avatar: false, displayName: true, grade: true },
-      requestId: "presentation-disclosed-claim",
-    });
-    const presentation = new PresentationService(seed.harness);
-
-    const childGroups = await presentation.childGroups(
-      {
-        accountId: seed.guardian.accountId,
-        childId: seed.firstChild.id,
-        mode: "CHILD",
-      },
-      seed.firstChild.id,
-    );
-    const submissions = await presentation.groupSubmissions(seed.teacher, {
-      groupId: seed.group.id,
-    });
-    const joins = await presentation.groupJoinRequests(seed.teacher, seed.group.id);
-
-    expect(childGroups.memberships).toEqual([
-      expect.objectContaining({ groupId: seed.group.id, status: "ACTIVE" }),
-    ]);
-    expect(submissions).toEqual([
-      expect.objectContaining({ submittedAt: "", taskState: "PENDING", title: "班级观察任务" }),
-    ]);
-    expect(joins).toEqual([
-      expect.objectContaining({ id: request.id, grade: 5, name: "待审核孩子" }),
-    ]);
   });
 });

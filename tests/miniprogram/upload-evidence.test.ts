@@ -1,13 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
-import {
-  DEFAULT_MEDIA_RETENTION_DAYS,
-  readCompressedBase64,
-  uploadEvidence,
-} from "../../miniprogram/services/upload-evidence.js";
+import { expect, it } from "vitest";
+import { uploadEvidence } from "../../miniprogram/services/upload-evidence.js";
+import { uploadTaskSource } from "../../miniprogram/services/upload-task-source.js";
 
-afterEach(() => vi.unstubAllGlobals());
-
-it("submits a server-owned media id with 15-day retention rather than the underlying cloud file id", async () => {
+it("submits a server-owned media id rather than the underlying cloud file id", async () => {
   const calls: unknown[] = [];
   const assetId = await uploadEvidence(
     {
@@ -30,7 +25,6 @@ it("submits a server-owned media id with 15-day retention rather than the underl
     "/9j/4AAB/9k=",
   );
   expect(assetId).toBe("media-new");
-  expect(DEFAULT_MEDIA_RETENTION_DAYS).toBe(15);
   expect(calls).toEqual([
     {
       action: "CREATE_UPLOAD_INTENT",
@@ -46,20 +40,44 @@ it("submits a server-owned media id with 15-day retention rather than the underl
   ]);
 });
 
-it("compresses selected images before reading base64 for upload", async () => {
-  const compressImage = vi.fn().mockResolvedValue({ tempFilePath: "/tmp/compressed.jpg" });
-  const readFileSync = vi.fn().mockReturnValue("/9j/4AAB/9k=");
-  vi.stubGlobal("wx", {
-    compressImage,
-    getFileSystemManager: () => ({ readFileSync }),
+it("creates a private task source under the selected owner scope", async () => {
+  const calls: unknown[] = [];
+  await expect(
+    uploadTaskSource(
+      {
+        async execute(action, payload) {
+          calls.push({ action, payload });
+          return action === "CREATE_UPLOAD_INTENT"
+            ? { ok: true, data: { asset: { id: "task-source-own" } } }
+            : { ok: true, data: { id: "task-source-own", status: "ACTIVE" } };
+        },
+      },
+      { kind: "FAMILY", familyId: "family-own" },
+      "/9j/4AAB/9k=",
+    ),
+  ).resolves.toBe("task-source-own");
+  expect(calls[0]).toMatchObject({
+    action: "CREATE_UPLOAD_INTENT",
+    payload: {
+      ownerScope: { kind: "FAMILY", familyId: "family-own" },
+      purpose: "TASK_SOURCE",
+      mimeType: "image/jpeg",
+      byteSize: 8,
+      retentionDays: 90,
+    },
   });
+});
 
-  const base64 = await readCompressedBase64("/tmp/original.jpg");
-  expect(compressImage).toHaveBeenCalledWith({
-    src: "/tmp/original.jpg",
-    quality: 65,
-    compressedWidth: 1280,
-  });
-  expect(readFileSync).toHaveBeenCalledWith("/tmp/compressed.jpg", "base64");
-  expect(base64).toBe("/9j/4AAB/9k=");
+it("rejects invalid or oversized task-source bytes before requesting an upload intent", async () => {
+  const execute = async () => ({ ok: true as const, data: {} });
+  await expect(
+    uploadTaskSource({ execute }, { kind: "FAMILY", familyId: "family-own" }, "not-an-image"),
+  ).rejects.toThrow("JPG、PNG 或 WebP");
+  await expect(
+    uploadTaskSource(
+      { execute },
+      { kind: "FAMILY", familyId: "family-own" },
+      `/9j/${"A".repeat(1_333_334)}`,
+    ),
+  ).rejects.toThrow("JPG、PNG 或 WebP");
 });

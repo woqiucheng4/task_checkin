@@ -14,6 +14,9 @@ export class AccessPolicy {
   constructor(private readonly repository: ReadRepository) {}
 
   async requireGuardian(actor: ActorContext, childId: string): Promise<GuardianLink> {
+    if (actor.mode !== "ACCOUNT") {
+      throw new DomainError("FORBIDDEN", "监护操作必须使用成人账号");
+    }
     const links = await this.repository.query("guardianLinks", {
       accountId: actor.accountId,
       childId,
@@ -24,6 +27,22 @@ export class AccessPolicy {
       throw new DomainError("FORBIDDEN", "当前账号不是该孩子的有效监护人");
     }
     return link;
+  }
+
+  /** Child selection is request data, never an authenticated actor identity. */
+  async requireChildScope(actor: ActorContext, childId: unknown): Promise<GuardianLink> {
+    if (actor.mode !== "ACCOUNT") {
+      throw new DomainError("FORBIDDEN", "孩子操作必须使用成人账号");
+    }
+    if (typeof childId !== "string" || childId.trim().length === 0) {
+      throw new DomainError("INVALID_INPUT", "必须明确选择孩子");
+    }
+    const guardian = await this.requireGuardian(actor, childId);
+    const account = await this.repository.read("accounts", actor.accountId);
+    if (account?.status !== "ACTIVE") throw new DomainError("UNAUTHORIZED", "账号已停用");
+    const child = await this.repository.read("children", guardian.childId);
+    if (child?.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "孩子档案已停用");
+    return guardian;
   }
 
   async requireFamilyRole(
@@ -51,6 +70,9 @@ export class AccessPolicy {
       "STAFF",
     ],
   ): Promise<OrganizationMember> {
+    if (actor.mode !== "ACCOUNT") throw new DomainError("FORBIDDEN", "请使用成人机构身份");
+    const organization = await this.repository.read("organizations", organizationId);
+    if (organization?.status !== "ACTIVE") throw new DomainError("FORBIDDEN", "机构已停用");
     const members = await this.repository.query("organizationMembers", {
       accountId: actor.accountId,
       organizationId,
@@ -73,16 +95,45 @@ export class AccessPolicy {
     groupId: string,
     roles: readonly GroupRoleBinding["role"][] = ["TEACHER", "ASSISTANT"],
   ): Promise<GroupRoleBinding> {
+    if (actor.mode !== "ACCOUNT") throw new DomainError("FORBIDDEN", "请使用成人机构身份");
+    const group = await this.repository.read("groups", groupId);
+    const organization =
+      group && (await this.repository.read("organizations", group.organizationId));
+    if (group?.status !== "ACTIVE" || organization?.status !== "ACTIVE")
+      throw new DomainError("FORBIDDEN", "分组或机构授权已失效");
+    await this.requireOrganizationRole(actor, organization.id);
     const bindings = await this.repository.query("groupRoleBindings", {
       accountId: actor.accountId,
       groupId,
       status: "ACTIVE",
     });
-    const binding = bindings.find((candidate) => roles.includes(candidate.role));
+    const binding = bindings.find(
+      (candidate) => roles.includes(candidate.role) && candidate.organizationId === organization.id,
+    );
     if (binding === undefined) {
       throw new DomainError("FORBIDDEN", "当前账号没有分组权限");
     }
     return binding;
+  }
+
+  async requireGroupAccess(
+    actor: ActorContext,
+    groupId: string,
+  ): Promise<{ organizationId: string }> {
+    if (actor.mode !== "ACCOUNT") throw new DomainError("FORBIDDEN", "请使用成人机构身份");
+    const group = await this.repository.read("groups", groupId);
+    const organization =
+      group && (await this.repository.read("organizations", group.organizationId));
+    if (group?.status !== "ACTIVE" || organization?.status !== "ACTIVE") {
+      throw new DomainError("FORBIDDEN", "分组或机构授权已失效");
+    }
+    const member = await this.requireOrganizationRole(actor, organization.id);
+    if (member.organizationRole !== "ORGANIZATION_ADMIN") {
+      const binding = await this.requireGroupRole(actor, group.id);
+      if (binding.organizationId !== organization.id)
+        throw new DomainError("FORBIDDEN", "分组授权已失效");
+    }
+    return { organizationId: organization.id };
   }
 
   async requireOrganizationChild(
@@ -101,11 +152,22 @@ export class AccessPolicy {
       throw new DomainError("NOT_FOUND", "机构成员不存在");
     }
     await this.requireOrganizationRole(actor, member.organizationId);
-    const memberships = await this.repository.query("childGroupMemberships", {
+    const candidates = await this.repository.query("childGroupMemberships", {
       organizationId: member.organizationId,
       organizationMemberId,
       status: "ACTIVE",
     });
+    const memberships: ChildGroupMembership[] = [];
+    for (const membership of candidates) {
+      try {
+        await this.requireGroupAccess(actor, membership.groupId);
+        memberships.push(membership);
+      } catch (error) {
+        if (!(error instanceof DomainError) || !["FORBIDDEN", "NOT_FOUND"].includes(error.code))
+          throw error;
+      }
+    }
+    if (!memberships.length) throw new DomainError("FORBIDDEN", "没有当前可查看的孩子分组授权");
     return { member, memberships };
   }
 

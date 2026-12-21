@@ -1,13 +1,9 @@
 .hero {
-  position: relative;
-  min-height: 970rpx;
-  padding: 20rpx 36rpx 42rpx;
-}
-
-.hero__main {
-  display: flex;
-  align-items: flex-start;
-  min-height: 900rpx;
+  display: grid;
+  grid-template-columns: minmax(0, 54%) 46%;
+  align-items: center;
+  min-height: 520rpx;
+  padding: 12rpx 0 36rpx;
 }
 
 .hero__title {
@@ -21,84 +17,59 @@
 
 .hero__title-image {
   display: block;
-  width: 224rpx;
-  height: 66rpx;
-}
-
-.hero__intro {
-  box-sizing: border-box;
-  width: 34%;
-  min-width: 0;
-  padding-top: 46rpx;
+  width: 100%;
+  max-width: 385rpx;
+  height: 112rpx;
 }
 
 .hero__subtitle {
-  margin-top: 16rpx;
+  max-width: 100%;
+  margin-top: 38rpx;
   color: #3f423d;
-  font-size: 25rpx;
-  line-height: 1.5;
+  font-size: 27rpx;
+  line-height: 1.65;
 }
 
-.hero__tree-stage {
-  position: relative;
-  width: 66%;
-  height: 900rpx;
-}
-
-.hero__tree-wrap {
-  position: absolute;
-  top: 12rpx;
-  left: -28rpx;
-  width: 560rpx;
-  height: 860rpx;
-}
-
-.hero__tree {
-  display: block;
-  width: 560rpx;
-  height: 860rpx;
-}
-
-.hero__sign {
-  position: absolute;
-  right: -12rpx;
-  bottom: 106rpx;
-  min-width: 122rpx;
-  padding: 10rpx 14rpx;
-  border: 3rpx solid #6b4d22;
-  border-radius: 8rpx;
-  background: #d8ae66;
-  color: #332712;
-  font-size: 23rpx;
-  font-weight: 700;
-  text-align: center;
-}
-
-.hero__sign text {
-  display: block;
-  font-size: 20rpx;
-}
-
-.hero__progress {
-  margin-top: 54rpx;
+.hero__label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 38rpx;
 }
 
 .hero__label {
   color: #20231e;
-  font-size: 24rpx;
+  font-size: 27rpx;
   font-weight: 700;
+}
+
+.hero__guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 4rpx;
+  margin: 0;
+  padding: 4rpx 0;
+  border: 0;
+  background: transparent;
+  color: #63806b;
+  font-size: 22rpx;
+  line-height: 1.3;
+}
+
+.hero__guide::after {
+  border: 0;
 }
 
 .hero__numbers {
   display: flex;
   align-items: baseline;
   gap: 8rpx;
-  margin-top: 4rpx;
+  margin-top: 8rpx;
 }
 
 .hero__current {
   color: #d93a22;
-  font-size: 60rpx;
+  font-size: 66rpx;
   font-weight: 700;
   line-height: 1;
 }
@@ -110,8 +81,8 @@
 
 .hero__track {
   overflow: hidden;
-  height: 14rpx;
-  margin-top: 16rpx;
+  height: 16rpx;
+  margin-top: 20rpx;
   border-radius: 8rpx;
   background: #e7e3d8;
 }
@@ -125,12 +96,45 @@
 }
 
 .hero__remaining {
-  margin-top: 12rpx;
+  margin-top: 14rpx;
   color: #666961;
   font-size: 23rpx;
 }
 
-.hero__remaining text {
+.hero__remaining-value {
   color: #174e2a;
   font-weight: 700;
+}
+
+.hero__tree-wrap {
+  position: relative;
+  height: 570rpx;
+}
+
+.hero__tree {
+  position: absolute;
+  top: -52rpx;
+  right: 0;
+  width: 100%;
+  height: 570rpx;
+}
+
+.hero__sign {
+  position: absolute;
+  right: -4rpx;
+  bottom: 50rpx;
+  min-width: 116rpx;
+  padding: 10rpx 14rpx;
+  border: 3rpx solid #6b4d22;
+  border-radius: 8rpx;
+  background: #d8ae66;
+  color: #332712;
+  font-size: 23rpx;
+  font-weight: 700;
+  text-align: center;
+}
+
+.hero__sign-level {
+  display: block;
+  font-size: 20rpx;
 }

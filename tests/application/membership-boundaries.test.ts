@@ -65,8 +65,8 @@ describe("membership and group orchard boundaries", () => {
     });
     const secondActor: ActorContext = {
       accountId: seed.guardian.accountId,
-      childId: second.id,
-      mode: "CHILD",
+
+      mode: "ACCOUNT",
     };
     const secondInvite = await invitations.createGroupInvitation(seed.teacher, {
       expiresAt: "2026-09-06T10:00:00.000Z",
@@ -87,7 +87,7 @@ describe("membership and group orchard boundaries", () => {
         disclosure: { avatar: false, displayName: false, grade: false },
         requestId: "invite-second-claim-repeat",
       }),
-    ).rejects.toMatchObject({ code: "INVITATION_EXPIRED" });
+    ).resolves.toMatchObject({ id: join.id, status: "PENDING_APPROVAL" });
     expect(
       (
         await invitations.rejectJoinRequest(seed.teacher, {
@@ -140,17 +140,23 @@ describe("membership and group orchard boundaries", () => {
       requestId: "roster-approve-valid",
     });
     await invitations.withdrawChild(seed.guardian, {
+      childId: second.id,
       childGroupMembershipId: membership.id,
       requestId: "membership-withdraw-valid",
     });
     await expect(
       invitations.withdrawChild(seed.guardian, {
+        childId: second.id,
         childGroupMembershipId: membership.id,
         requestId: "membership-withdraw-repeat",
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(
-      new GroupOrchardService(seed.harness).groupProgressForChild(secondActor, seed.group.id),
+      new GroupOrchardService(seed.harness).groupProgressForChild(
+        secondActor,
+        seed.group.id,
+        second.id,
+      ),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
@@ -160,8 +166,8 @@ describe("membership and group orchard boundaries", () => {
     const tasks = new TaskService(seed.harness);
     const childActor: ActorContext = {
       accountId: seed.guardian.accountId,
-      childId: seed.firstChild.id,
-      mode: "CHILD",
+
+      mode: "ACCOUNT",
     };
     await expect(
       groupOrchard.startGroupTree(seed.guardian, {
@@ -190,7 +196,7 @@ describe("membership and group orchard boundaries", () => {
       }),
     ).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(
-      groupOrchard.groupProgressForChild(seed.guardian, seed.group.id),
+      groupOrchard.groupProgressForChild(seed.teacher, seed.group.id, seed.firstChild.id),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(
       groupOrchard.harvestGroupTree(seed.teacher, {
@@ -233,7 +239,9 @@ describe("membership and group orchard boundaries", () => {
         amount: 1,
       });
     });
-    expect(await groupOrchard.groupProgressForChild(childActor, seed.group.id)).toMatchObject({
+    expect(
+      await groupOrchard.groupProgressForChild(childActor, seed.group.id, seed.firstChild.id),
+    ).toMatchObject({
       progress: 1,
       threshold: 10,
     });

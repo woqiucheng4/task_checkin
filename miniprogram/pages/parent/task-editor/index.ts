@@ -1,5 +1,5 @@
-import { HABIT_PACKS } from "../../../presentation/habit-packs.js";
 import { coreApiClient } from "../../../services/page-runtime.js";
+import { uploadTaskSource } from "../../../services/upload-task-source.js";
 import {
   selectedChild,
   selectedFamily,
@@ -7,7 +7,26 @@ import {
   today,
 } from "../../../services/session-runtime.js";
 
-const CATEGORIES = [
+async function chooseImageBase64(): Promise<string | undefined> {
+  const selected = await wx.chooseMedia({
+    count: 1,
+    mediaType: ["image"],
+    sourceType: ["album", "camera"],
+  });
+  const filePath = selected.tempFiles[0]?.tempFilePath;
+  if (!filePath) return undefined;
+  return wx.getFileSystemManager().readFileSync(filePath, "base64");
+}
+
+function editorDate(instant: string | undefined, fallback: string): { date: string; time: string } {
+  if (!instant) return { date: fallback, time: "23:59" };
+  const parsed = new Date(instant);
+  if (Number.isNaN(parsed.getTime())) return { date: fallback, time: "23:59" };
+  const local = new Date(parsed.getTime() + 8 * 3600000).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}
+
+const categories = [
   { value: "LIFE", label: "生活" },
   { value: "LANGUAGE", label: "语文" },
   { value: "MATHEMATICS", label: "数学" },
@@ -18,58 +37,26 @@ const CATEGORIES = [
   { value: "OTHER", label: "其他" },
 ];
 
-const IMPORTANCES = [
-  { value: "REQUIRED", label: "必做任务" },
-  { value: "FOCUS", label: "重点任务" },
-  { value: "CHALLENGE", label: "挑战任务" },
-];
-
-const WEEKDAYS = [
-  { value: 1, label: "一" },
-  { value: 2, label: "二" },
-  { value: 3, label: "三" },
-  { value: 4, label: "四" },
-  { value: 5, label: "五" },
-  { value: 6, label: "六" },
-  { value: 7, label: "日" },
-];
-
-function isoWeekday(date: string): number {
-  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return day === 0 ? 7 : day;
-}
-
-function buildSchedule(kind: string, date: string, weekdays: readonly number[]) {
-  if (kind === "DAILY") return { kind: "DAILY" as const, startDate: date };
-  if (kind === "WEEKLY") {
-    const selected = weekdays.length > 0 ? [...weekdays].sort((a, b) => a - b) : [isoWeekday(date)];
-    return { kind: "WEEKLY" as const, startDate: date, weekdays: selected };
-  }
-  return { kind: "ONCE" as const, date };
-}
-
 Page({
   data: {
-    categories: CATEGORIES,
     category: "LIFE",
+    categories,
     categoryIndex: 0,
+    confidence: "",
     description: "",
     draftId: "",
     dueAt: `${today()} 23:59`,
     date: today(),
     time: "23:59",
-    importances: IMPORTANCES,
-    importance: "REQUIRED",
-    scheduleKind: "ONCE",
-    weekdays: [isoWeekday(today())],
-    weekdayOptions: WEEKDAYS.map((day) => ({ ...day, active: day.value === isoWeekday(today()) })),
+    startsDate: today(),
+    startsTime: "00:00",
     publishing: false,
-    applyingPack: false,
-    habitPacks: HABIT_PACKS,
-    mode: "MANUAL",
+    mode: "OCR",
     submissionMode: "CONFIRM",
     title: "",
     uploaded: false,
+    uploadingImage: false,
+    sourceAssetIds: [] as readonly string[],
   },
   chooseMode(event: { readonly currentTarget: { readonly dataset: { readonly mode?: string } } }) {
     const mode = event.currentTarget.dataset.mode;
@@ -83,40 +70,8 @@ Page({
   },
   editCategory(event: { readonly detail: { readonly value: string } }) {
     const index = Number(event.detail.value);
-    const category = CATEGORIES[index];
-    if (category) this.setData({ categoryIndex: index, category: category.value });
-  },
-  chooseImportance(event: {
-    readonly currentTarget: { readonly dataset: { readonly value?: string } };
-  }) {
-    const value = event.currentTarget.dataset.value;
-    if (value === "REQUIRED" || value === "FOCUS" || value === "CHALLENGE") {
-      this.setData({ importance: value });
-    }
-  },
-  chooseScheduleKind(event: {
-    readonly currentTarget: { readonly dataset: { readonly kind?: string } };
-  }) {
-    const kind = event.currentTarget.dataset.kind;
-    if (kind === "ONCE" || kind === "DAILY" || kind === "WEEKLY") {
-      this.setData({ scheduleKind: kind });
-    }
-  },
-  toggleWeekday(event: {
-    readonly currentTarget: { readonly dataset: { readonly day?: number | string } };
-  }) {
-    const day = Number(event.currentTarget.dataset.day);
-    if (!Number.isInteger(day) || day < 1 || day > 7) return;
-    const current = (this.data.weekdays as number[]) || [];
-    const next = current.includes(day)
-      ? current.length > 1
-        ? current.filter((item) => item !== day)
-        : current
-      : [...current, day].sort((a, b) => a - b);
-    this.setData({
-      weekdays: next,
-      weekdayOptions: WEEKDAYS.map((item) => ({ ...item, active: next.includes(item.value) })),
-    });
+    const category = categories[index];
+    if (category) this.setData({ category: category.value, categoryIndex: index });
   },
   editDate(event: { detail: { value: string } }) {
     this.setData({ date: event.detail.value, dueAt: `${event.detail.value} ${this.data.time}` });
@@ -127,101 +82,134 @@ Page({
   editSubmissionMode(event: { detail: { value: string } }) {
     this.setData({ submissionMode: event.detail.value });
   },
+  editStartsDate(event: { detail: { value: string } }) {
+    this.setData({ startsDate: event.detail.value });
+  },
+  editStartsTime(event: { detail: { value: string } }) {
+    this.setData({ startsTime: event.detail.value });
+  },
   useTemplate(event: {
     readonly currentTarget: { readonly dataset: { readonly title?: string } };
   }) {
     this.setData({ mode: "MANUAL", title: event.currentTarget.dataset.title ?? "" });
   },
-  async applyHabitPack(event: {
-    readonly currentTarget: { readonly dataset: { readonly id?: string } };
-  }) {
-    if (this.data.applyingPack || this.data.publishing) return;
-    const pack = HABIT_PACKS.find((item) => item.id === event.currentTarget.dataset.id);
-    if (!pack) return;
-    this.setData({ applyingPack: true });
+  async recognizePhoto() {
+    const sourceAssetIds = this.data.sourceAssetIds as readonly string[];
+    if (this.data.publishing || this.data.uploadingImage === true || sourceAssetIds.length >= 3) {
+      if (sourceAssetIds.length >= 3) wx.showToast({ icon: "none", title: "最多上传 3 张图片" });
+      return;
+    }
+    this.setData({ uploadingImage: true });
     try {
+      const base64 = await chooseImageBase64();
+      if (!base64) return;
       const family = await selectedFamily();
-      const childId = await selectedChild();
-      const date = String(this.data.date || today());
-      let created = 0;
-      for (const task of pack.tasks) {
-        const result = await coreApiClient.execute("PUBLISH_FAMILY_TASK", {
-          allowLateSubmission: true,
-          category: task.category,
-          childIds: [childId],
-          description: task.description,
-          dueAt: new Date(`${date}T23:59:00+08:00`).toISOString(),
-          estimatedMinutes: task.estimatedMinutes,
-          familyId: family.id,
-          importance: task.importance,
-          occurrenceDate: date,
-          requiresAcademicReview: false,
-          schedule: { kind: "DAILY", startDate: date },
-          startsAt: new Date(`${date}T00:00:00+08:00`).toISOString(),
-          submissionMode: "CONFIRM",
-          title: task.title,
-        });
-        if (result.ok) created += 1;
-      }
-      wx.showToast({
-        icon: created > 0 ? "success" : "none",
-        title: created > 0 ? `已启用 ${created} 项每日习惯` : "启用失败，请重试",
+      const assetId = await uploadTaskSource(
+        coreApiClient,
+        { kind: "FAMILY", familyId: family.id },
+        base64,
+      );
+      this.setData({ sourceAssetIds: [...sourceAssetIds, assetId] });
+      const result = await coreApiClient.execute("RECOGNIZE_TASK_DRAFT", { assetId });
+      if (!result.ok) throw new Error(result.error.message);
+      const draft = result.data as {
+        id: string;
+        title?: string;
+        description?: string;
+        category?: string;
+        dueAt?: string;
+        startsAt?: string;
+        submissionMode?: string;
+        confidence?: number;
+      };
+      const deadline = editorDate(draft.dueAt, String(this.data.date));
+      const starts = draft.startsAt
+        ? editorDate(draft.startsAt, String(this.data.startsDate))
+        : undefined;
+      const categoryIndex = categories.findIndex((item) => item.value === draft.category);
+      this.setData({
+        category: draft.category ?? this.data.category,
+        categoryIndex: categoryIndex >= 0 ? categoryIndex : this.data.categoryIndex,
+        confidence:
+          typeof draft.confidence === "number"
+            ? `识别置信度 ${Math.round(draft.confidence * 100)}%，请逐项确认`
+            : "识别结果仅供参考，请逐项确认",
+        date: deadline.date,
+        ...(starts ? { startsDate: starts.date, startsTime: starts.time } : {}),
+        description: draft.description ?? this.data.description,
+        draftId: draft.id,
+        mode: "MANUAL",
+        submissionMode: draft.submissionMode ?? this.data.submissionMode,
+        time: deadline.time,
+        title: draft.title ?? this.data.title,
+        uploaded: true,
       });
-      if (created > 0) wx.navigateBack();
     } catch (error) {
       showError(error);
     } finally {
-      this.setData({ applyingPack: false });
+      this.setData({ uploadingImage: false });
     }
   },
-  async recognizePhoto() {
-    const selected = await wx.chooseMedia({
-      count: 1,
-      mediaType: ["image"],
-      sourceType: ["album", "camera"],
-    });
-    if (selected.tempFiles[0] === undefined) return;
-    wx.showToast({ icon: "none", title: "识别服务连接中，请先手动填写" });
-  },
   async publish() {
-    if (this.data.publishing) return;
+    if (this.data.publishing || this.data.uploadingImage) return;
     if (String(this.data.title ?? "").trim().length === 0) {
       wx.showToast({ icon: "none", title: "请填写任务名称" });
       return;
     }
     this.setData({ publishing: true });
+    const snapshot: Record<string, unknown> = {
+      ...this.data,
+      sourceAssetIds: [...(this.data.sourceAssetIds as readonly string[])],
+    };
     try {
-      const family = await selectedFamily();
-      const date = String(this.data.date);
-      const dueAt = new Date(`${date}T${this.data.time}:00+08:00`).toISOString();
-      const schedule = buildSchedule(
-        String(this.data.scheduleKind || "ONCE"),
-        date,
-        (this.data.weekdays as number[]) || [],
-      );
-      const result = await coreApiClient.execute("PUBLISH_FAMILY_TASK", {
-        allowLateSubmission: true,
-        category: this.data.category,
-        childIds: [await selectedChild()],
-        ...(String(this.data.description || "").trim()
-          ? { description: String(this.data.description).trim() }
-          : {}),
+      const [family, childId] = await Promise.all([selectedFamily(), selectedChild()]);
+      const date = String(snapshot.date);
+      const dueAt = new Date(`${date}T${snapshot.time}:00+08:00`).toISOString();
+      const fields = {
+        category: snapshot.category,
+        description: snapshot.description,
         dueAt,
-        estimatedMinutes: 15,
-        familyId: family.id,
-        importance: this.data.importance,
-        occurrenceDate: date,
-        requiresAcademicReview: false,
-        schedule,
-        startsAt: new Date(`${date}T00:00:00+08:00`).toISOString(),
-        submissionMode: this.data.submissionMode,
-        title: this.data.title,
-      });
+        startsAt: new Date(`${snapshot.startsDate}T${snapshot.startsTime}:00+08:00`).toISOString(),
+        submissionMode: snapshot.submissionMode,
+        title: snapshot.title,
+      };
+      const result = snapshot.draftId
+        ? await coreApiClient.execute("EDIT_TASK_DRAFT", { draftId: snapshot.draftId, ...fields })
+        : await coreApiClient.execute("PUBLISH_FAMILY_TASK", {
+            allowLateSubmission: true,
+            ...fields,
+            childIds: [childId],
+            estimatedMinutes: 15,
+            familyId: family.id,
+            importance: "REQUIRED",
+            occurrenceDate: date,
+            requiresAcademicReview: false,
+            schedule: { date, kind: "ONCE" },
+            sourceAssetIds: snapshot.sourceAssetIds,
+          });
+      if (snapshot.draftId && result.ok) {
+        const published = await coreApiClient.execute("PUBLISH_TASK_DRAFT", {
+          allowLateSubmission: true,
+          childIds: [childId],
+          draftId: snapshot.draftId,
+          estimatedMinutes: 15,
+          familyId: family.id,
+          importance: "REQUIRED",
+          occurrenceDate: date,
+          requiresAcademicReview: false,
+          schedule: { date, kind: "ONCE" },
+          sourceAssetIds: snapshot.sourceAssetIds,
+        });
+        if (!published.ok) throw new Error(published.error.message);
+      }
       wx.showToast({
         icon: result.ok ? "success" : "none",
         title: result.ok ? "任务已发布" : result.error.message,
       });
-      if (result.ok) wx.navigateBack();
+      if (result.ok)
+        wx.navigateBack({
+          fail: () => wx.redirectTo({ url: "/pages/parent/tasks/index" }),
+        });
     } catch (error) {
       showError(error);
     } finally {

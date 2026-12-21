@@ -23,10 +23,14 @@ describe("group orchard child privacy", () => {
       },
     );
 
-    const view = await groupOrchard.groupProgressForChild(seed.childActor, seed.group.id);
+    const view = await groupOrchard.groupProgressForChild(
+      seed.childActor,
+      seed.group.id,
+      seed.firstChild.id,
+    );
 
     expect(view).toEqual({
-      progress: 1,
+      progress: 0,
       stage: expect.any(String),
       status: "GROWING",
       threshold: 20,
@@ -51,7 +55,7 @@ describe("group orchard child privacy", () => {
     );
 
     await expect(
-      groupOrchard.groupProgressForChild(seed.childActor, seed.group.id),
+      groupOrchard.groupProgressForChild(seed.childActor, seed.group.id, seed.firstChild.id),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

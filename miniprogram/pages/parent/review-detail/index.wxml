@@ -1,6 +1,9 @@
 <view class="page">
+  <view class="child">当前孩子：{{selectedName || '尚未选择'}}</view>
+  <view wx:if="{{loading}}">正在加载完成情况</view>
+  <view wx:elif="{{selectionRequired || error}}"><view>{{error || selectionMessage}}</view><button bindtap="openSelection">{{selectionRequired ? selectionAction : '返回首页选择孩子'}}</button></view>
+  <block wx:elif="{{ready}}">
   <view class="heading"><text class="source">{{source === 'FAMILY' ? '家庭' : '共育分组'}}</text><view class="title">{{title}}</view><view class="child">{{childLabel}} · {{stateLabel || state}}</view></view>
-  <view wx:if="{{description}}" class="section"><view class="section__label">任务要求</view><view>{{description}}</view></view>
   <view class="section">
     <view class="section__label">孩子的提交</view>
     <view>{{submissionText}}</view>
@@ -16,6 +19,5 @@
   <button wx:if="{{canReview}}" class="primary" loading="{{working}}" disabled="{{working}}" bindtap="approve">确认完成并发放阳光</button>
   <button wx:if="{{canReview && source === 'FAMILY'}}" class="secondary" disabled="{{working}}" bindtap="revise">请孩子订正</button>
   <button wx:if="{{canReview}}" class="waive" disabled="{{working}}" bindtap="waive">仅保留完成记录，本次不发阳光</button>
-  <button wx:if="{{canExcuse}}" class="secondary" loading="{{working}}" disabled="{{working}}" bindtap="excuse">今日请假免除</button>
-  <button wx:if="{{canCancel}}" class="waive" disabled="{{working}}" bindtap="cancelTask">取消此任务</button>
+  </block>
 </view>

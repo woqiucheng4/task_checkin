@@ -25,13 +25,14 @@ export class CoreApiClient {
     action: CoreAction,
     rawPayload: Readonly<Record<string, unknown>>,
     actor?: CoreActorSelection,
+    requestId = this.requestIds(),
   ): Promise<CommandResult<unknown>> {
     const payload = removeCallerIdentity(rawPayload);
     const command: CoreCommand = {
       action,
       ...(actor === undefined ? {} : { actor: structuredClone(actor) }),
       payload,
-      requestId: this.requestIds(),
+      requestId,
     };
     const response = await this.cloud.callFunction({
       data: { ...command },
@@ -41,6 +42,34 @@ export class CoreApiClient {
       throw new Error("taskCheckinCoreApi 返回格式无效");
     }
     return response.result;
+  }
+}
+
+/**
+ * Child identifiers scope an already authenticated account request. They are
+ * resources, not an actor identity or proof of permission.
+ */
+export function withRequiredChildId<T extends Readonly<Record<string, unknown>>>(
+  childId: string,
+  payload: T,
+): T & { readonly childId: string } {
+  const normalizedChildId = childId.trim();
+  if (!normalizedChildId) throw new Error("请选择孩子");
+  return { ...structuredClone(payload), childId: normalizedChildId };
+}
+
+/** Routes child-scoped operations through the authenticated account client. */
+export class AccountChildApiClient {
+  constructor(private readonly accountClient: CoreApiClient) {}
+
+  execute(
+    action: CoreAction,
+    childId: string,
+    payload: Readonly<Record<string, unknown>>,
+  ): Promise<CommandResult<unknown>> {
+    return this.accountClient.execute(action, withRequiredChildId(childId, payload), {
+      mode: "ACCOUNT",
+    });
   }
 }
 

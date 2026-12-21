@@ -1,19 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, globSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve, relative, isAbsolute } from "node:path";
 import vm from "node:vm";
 
 const root = resolve(import.meta.dirname, "../..");
 const mini = resolve(root, "dist/miniprogram");
 beforeAll(() => {
-  const npmCli = process.env.npm_execpath;
-  if (!npmCli)
-    throw new Error("Run this suite through npm test so the npm CLI can be found on every OS");
-  execFileSync(process.execPath, [npmCli, "run", "build"], {
-    cwd: root,
-    stdio: "pipe",
-  });
+  execFileSync("npm", ["run", "build:deploy"], { cwd: root, stdio: "pipe" });
 }, 30000);
 
 function runtime() {
@@ -58,15 +52,19 @@ function packageBytes(path: string): number {
 }
 
 describe("deployable Mini Program package", () => {
-  it("refreshes every UI style, template and JSON asset through the default build command", () => {
-    const source = resolve(root, "miniprogram");
-    const assets = globSync("**/*.{wxss,wxml,json,webp}", { cwd: source });
-    expect(assets.length).toBeGreaterThan(60);
-    for (const asset of assets) {
-      expect(readFileSync(resolve(mini, asset)), asset).toEqual(
-        readFileSync(resolve(source, asset)),
-      );
-    }
+  it("ships activation and bounded AI configuration names without secret values", () => {
+    const manifest = JSON.parse(readFileSync(resolve(root, "dist/deploy/manifest.json"), "utf8"));
+    expect(manifest.runtimeEnvironmentRequirements.requiredSecrets).toContain(
+      "TEACHER_ACTIVATION_PEPPER",
+    );
+    expect(manifest.runtimeEnvironmentRequirements.optional).toEqual(
+      expect.arrayContaining([
+        "AI_TASK_DRAFT_GLOBAL_DAILY_LIMIT",
+        "AI_TASK_DRAFT_ACCOUNT_DAILY_LIMIT",
+      ]),
+    );
+    expect(manifest.functionEnvironment).not.toHaveProperty("TEACHER_ACTIVATION_PEPPER");
+    expect(manifest.functionEnvironment).not.toHaveProperty("DEEPSEEK_API_KEY");
   });
   it("loads every registered page from CommonJS without outside-package imports", () => {
     const app = JSON.parse(readFileSync(resolve(mini, "app.json"), "utf8")) as { pages: string[] };

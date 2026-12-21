@@ -5,19 +5,15 @@ const REQUIRED_MOBILE_ROUTES = [
   "pages/bootstrap/index",
   "pages/shared/role-switcher/index",
   "pages/shared/invitation/index",
-  "pages/child/today/index",
-  "pages/child/task/index",
-  "pages/child/submit/index",
-  "pages/child/orchard/index",
-  "pages/child/group/index",
-  "pages/child/profile/index",
+  "pages/teacher/activation/index",
   "pages/parent/home/index",
   "pages/parent/tasks/index",
+  "pages/parent/task-detail/index",
+  "pages/parent/task-submit/index",
+  "pages/parent/orchard/index",
   "pages/parent/task-editor/index",
   "pages/parent/reviews/index",
   "pages/parent/review-detail/index",
-  "pages/parent/orchard/index",
-  "pages/parent/wishes/index",
   "pages/parent/groups/index",
   "pages/parent/profile/index",
   "pages/teacher/home/index",
@@ -26,7 +22,6 @@ const REQUIRED_MOBILE_ROUTES = [
   "pages/teacher/task-editor/index",
   "pages/teacher/reviews/index",
   "pages/teacher/review-detail/index",
-  "pages/teacher/group-tree/index",
   "pages/teacher/members/index",
   "pages/teacher/profile/index",
 ] as const;
@@ -38,6 +33,7 @@ describe("小程序页面清单", () => {
     };
     expect(app.pages).toEqual(expect.arrayContaining([...REQUIRED_MOBILE_ROUTES]));
     expect(new Set(app.pages).size).toBe(app.pages.length);
+    expect(app.pages.some((route) => route.startsWith("pages/child/"))).toBe(false);
     for (const route of app.pages) {
       for (const extension of ["json", "ts", "wxml", "wxss"]) {
         expect(existsSync(`miniprogram/${route}.${extension}`), `${route}.${extension}`).toBe(true);

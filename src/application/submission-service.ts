@@ -14,6 +14,7 @@ interface RequestBase {
 }
 
 interface SubmissionInput extends RequestBase {
+  readonly childId: string;
   readonly assignmentId: string;
   readonly text?: string;
   readonly mediaAssetIds: readonly string[];
@@ -39,47 +40,43 @@ export class SubmissionService {
     return this.createSubmission(actor, input, "REVISION_REQUIRED");
   }
 
-  async detail(actor: ActorContext, assignmentId: string) {
+  async detail(actor: ActorContext, assignmentId: string, childId?: string) {
     const { assignment, task } = await this.loadAssignment(assignmentId);
     let childLabel = "";
     let teacherAccess = false;
-    if (actor.mode === "CHILD") {
-      await this.requireChildActor(actor, assignment.childId);
+    if (childId !== undefined) {
+      await this.requireAssignmentChild(actor, childId, assignment);
     } else if (actor.mode === "ACCOUNT") {
-      try {
-        await this.policy.requireGuardian(actor, assignment.childId);
-      } catch (error) {
-        if (!(error instanceof DomainError) || error.code !== "FORBIDDEN") throw error;
-        if (!assignment.groupId || !assignment.organizationId) throw error;
-        try {
-          await this.policy.requireOrganizationRole(actor, assignment.organizationId, [
-            "ORGANIZATION_ADMIN",
-          ]);
-        } catch (organizationError) {
-          if (!(organizationError instanceof DomainError) || organizationError.code !== "FORBIDDEN")
-            throw organizationError;
-          await this.policy.requireGroupRole(actor, assignment.groupId);
-        }
-        const memberships = await this.dependencies.repository.query("childGroupMemberships", {
+      if (!assignment.groupId || !assignment.organizationId)
+        throw new DomainError("FORBIDDEN", "家长读取任务必须明确选择孩子");
+      const access = await this.policy.requireGroupAccess(actor, assignment.groupId);
+      if (access.organizationId !== assignment.organizationId)
+        throw new DomainError("FORBIDDEN", "任务机构不匹配");
+      const memberships = await this.dependencies.repository.query("childGroupMemberships", {
+        childId: assignment.childId,
+        groupId: assignment.groupId,
+        organizationId: assignment.organizationId,
+        ...(assignment.organizationMemberId === undefined
+          ? {}
+          : { organizationMemberId: assignment.organizationMemberId }),
+        status: "ACTIVE",
+      });
+      if (!memberships.length)
+        throw new DomainError("FORBIDDEN", "孩子已退出分组，不能继续读取提交内容");
+      const organizationMemberId = assignment.organizationMemberId;
+      if (!organizationMemberId) throw new DomainError("FORBIDDEN", "机构成员不存在");
+      const member = (
+        await this.dependencies.repository.query("organizationMembers", {
+          organizationId: assignment.organizationId,
+          organizationMemberId,
           childId: assignment.childId,
-          groupId: assignment.groupId,
+          memberType: "CHILD",
           status: "ACTIVE",
-        });
-        if (!memberships.length)
-          throw new DomainError("FORBIDDEN", "孩子已退出分组，不能继续读取提交内容");
-        const organizationMemberId = assignment.organizationMemberId;
-        if (!organizationMemberId) throw new DomainError("FORBIDDEN", "机构成员不存在");
-        const member = (
-          await this.dependencies.repository.query("organizationMembers", {
-            organizationId: assignment.organizationId,
-            organizationMemberId,
-            status: "ACTIVE",
-          })
-        )[0];
-        if (!member) throw new DomainError("FORBIDDEN", "机构授权已失效");
-        teacherAccess = true;
-        childLabel = member.displayName;
-      }
+        })
+      )[0];
+      if (!member) throw new DomainError("FORBIDDEN", "机构授权已失效");
+      teacherAccess = true;
+      childLabel = memberships[0]?.disclosure.displayName ? member.displayName : "未披露昵称";
     } else throw new DomainError("FORBIDDEN", "当前身份不能读取孩子提交内容");
     if (!teacherAccess)
       childLabel =
@@ -89,8 +86,10 @@ export class SubmissionService {
       (a, b) => b.revision - a.revision,
     )[0];
     return {
-      taskId: task.id,
       title: task.title,
+      category: task.category,
+      dueAt: task.dueAt,
+      sourceAssetIds: task.sourceAssetIds ?? [],
       childLabel,
       source: task.source,
       description: task.description ?? "",
@@ -114,11 +113,11 @@ export class SubmissionService {
 
   async markExcused(
     actor: ActorContext,
-    input: RequestBase & { readonly assignmentId: string },
+    input: RequestBase & { readonly assignmentId: string; readonly childId: string },
   ): Promise<TaskAssignment> {
     requireRequestId(input.requestId);
     const { assignment, task } = await this.loadAssignment(input.assignmentId);
-    const guardian = await this.policy.requireGuardian(actor, assignment.childId);
+    const guardian = await this.requireAssignmentChild(actor, input.childId, assignment);
     if (task.source !== "FAMILY" || guardian.familyId !== assignment.familyId) {
       throw new DomainError("FORBIDDEN", "家长只能免除本家庭发布的任务");
     }
@@ -147,13 +146,16 @@ export class SubmissionService {
 
   async acceptLateChallenge(
     actor: ActorContext,
-    input: RequestBase & { readonly assignmentId: string },
+    input: RequestBase & { readonly assignmentId: string; readonly childId: string },
   ): Promise<TaskAssignment> {
     requireRequestId(input.requestId);
     const { assignment, task } = await this.loadAssignment(input.assignmentId);
-    await this.requireChildActor(actor, assignment.childId);
+    await this.requireAssignmentChild(actor, input.childId, assignment);
     const now = this.dependencies.clock.now();
     return this.dependencies.repository.transaction(async (tx) => {
+      await new AccessPolicy(tx).requireChildScope(actor, input.childId);
+      const current = await tx.read("taskAssignments", assignment.id);
+      if (current?.acceptedLateChallenge) return current;
       const accepted = await tx.update("taskAssignments", assignment.id, {
         acceptedLateChallenge: true,
         updatedAt: now,
@@ -226,12 +228,32 @@ export class SubmissionService {
     input: SubmissionInput,
     expectedState: "PENDING" | "REVISION_REQUIRED",
   ): Promise<SubmissionResult> {
+    return this.dependencies.repository.transaction(async (tx) => {
+      const service = new SubmissionService({
+        ...this.dependencies,
+        repository: {
+          read: tx.read.bind(tx),
+          query: tx.query.bind(tx),
+          transaction: (work) => work(tx),
+        },
+      });
+      return service.createAuthorizedSubmission(actor, input, expectedState);
+    });
+  }
+
+  private async createAuthorizedSubmission(
+    actor: ActorContext,
+    input: SubmissionInput,
+    expectedState: "PENDING" | "REVISION_REQUIRED",
+  ): Promise<SubmissionResult> {
     requireRequestId(input.requestId);
+    const mediaAssetIds = normalizeMediaAssetIds(input.mediaAssetIds);
     const { assignment, task } = await this.loadAssignment(input.assignmentId);
-    await this.requireChildActor(actor, assignment.childId);
+    await this.requireAssignmentChild(actor, input.childId, assignment);
     const repeated = (
       await this.dependencies.repository.query("submissions", {
         assignmentId: input.assignmentId,
+        childId: assignment.childId,
         requestId: input.requestId,
       })
     )[0];
@@ -248,7 +270,7 @@ export class SubmissionService {
     if (assignment.taskState !== expectedState) {
       throw new DomainError("CONFLICT", "当前任务状态不能提交");
     }
-    this.validateEvidence(task, input);
+    this.validateEvidence(task, { ...input, mediaAssetIds });
     if (
       !task.allowLateSubmission &&
       Date.parse(this.dependencies.clock.now()) > Date.parse(task.dueAt)
@@ -264,14 +286,14 @@ export class SubmissionService {
       assignmentId: assignment.id,
       childId: assignment.childId,
       createdAt: now,
-      mediaAssetIds: [...input.mediaAssetIds],
+      mediaAssetIds,
       requestId: input.requestId,
       revision: previous.length + 1,
       submittedAt: now,
       ...(input.text === undefined ? {} : { text: input.text.trim() }),
     };
     return this.dependencies.repository.transaction(async (tx) => {
-      for (const assetId of new Set(input.mediaAssetIds)) {
+      for (const assetId of mediaAssetIds) {
         const asset = await tx.read("mediaAssets", assetId);
         const inScope =
           asset?.ownerScope.kind === "FAMILY"
@@ -283,6 +305,7 @@ export class SubmissionService {
           !asset ||
           !inScope ||
           asset.uploaderAccountId !== actor.accountId ||
+          asset.assignmentId !== assignment.id ||
           asset.status !== "ACTIVE" ||
           asset.purpose !== "SUBMISSION_EVIDENCE" ||
           !asset.storageKey.startsWith("task-checkin/") ||
@@ -333,11 +356,16 @@ export class SubmissionService {
     }
   }
 
-  private async requireChildActor(actor: ActorContext, childId: string): Promise<void> {
-    if (actor.mode !== "CHILD" || actor.childId !== childId) {
-      throw new DomainError("FORBIDDEN", "当前不是该孩子的操作身份");
+  private async requireAssignmentChild(
+    actor: ActorContext,
+    childId: string,
+    assignment: TaskAssignment,
+  ) {
+    const scope = await this.policy.requireChildScope(actor, childId);
+    if (assignment.childId !== scope.childId || assignment.familyId !== scope.familyId) {
+      throw new DomainError("FORBIDDEN", "任务不属于所选孩子");
     }
-    await this.policy.requireGuardian(actor, childId);
+    return scope;
   }
 
   private async loadAssignment(
@@ -374,6 +402,21 @@ export class SubmissionService {
       tenantScope,
     });
   }
+}
+
+function normalizeMediaAssetIds(value: unknown): readonly string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > 3 ||
+    value.some((id) => typeof id !== "string" || id.trim().length === 0)
+  ) {
+    throw new DomainError("INVALID_INPUT", "一次提交最多附加三张有效图片");
+  }
+  const ids = value.map((id) => id.trim());
+  if (new Set(ids).size !== ids.length) {
+    throw new DomainError("INVALID_INPUT", "同一图片不能重复提交");
+  }
+  return ids;
 }
 
 function requireRequestId(requestId: string): void {

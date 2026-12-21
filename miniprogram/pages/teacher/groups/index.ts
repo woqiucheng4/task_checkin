@@ -1,32 +1,34 @@
 import { buildNavigation } from "../../../presentation/page-models.js";
 import { navigate, replace } from "../../../services/page-runtime.js";
-import { accountShell, command, showError } from "../../../services/session-runtime.js";
+import { command, showError } from "../../../services/session-runtime.js";
 import {
   teacherGroups,
+  teacherWorkspaceOrganization,
   teacherWorkspace,
   selectTeacherGroup,
 } from "../../../services/teacher-runtime.js";
 import type { PresentationService } from "../../../../src/application/presentation-service.js";
-
-const GROUP_TYPES = [
-  { value: "SCHOOL_CLASS", label: "学校班级" },
-  { value: "TUTORING_CLASS", label: "辅导班" },
-  { value: "INTEREST", label: "兴趣小组" },
-  { value: "TEMPORARY", label: "临时共育组" },
-];
-
 async function load(page: MiniPageInstance) {
-  const shell = typeof accountShell === "function" ? await accountShell() : undefined;
-  const adminOrg = shell?.organizations?.find((org) => org.role === "ORGANIZATION_ADMIN");
-  page.setData({
-    canCreateGroup: Boolean(adminOrg),
-    adminOrgId: adminOrg?.id || "",
-    adminOrgName: adminOrg?.name || "",
-  });
+  const workspace = await teacherWorkspaceOrganization();
+  if (!workspace) {
+    page.setData({ groups: [], selected: "", workspaceId: "", error: "请先激活教师工作空间" });
+    replace("/pages/teacher/activation/index");
+    return;
+  }
   const groups = await teacherGroups();
-  page.setData({ groups });
+  page.setData({ groups, workspaceId: workspace.id });
   if (!groups.length) {
-    page.setData({ selected: "", error: "" });
+    page.setData({
+      selected: "",
+      groupName: "",
+      organizationName: workspace.name,
+      memberCount: 0,
+      pendingCount: 0,
+      reviewCount: 0,
+      current: 0,
+      target: 0,
+      error: "还没有学习小组，请新建分组后再邀请成员。",
+    });
     return;
   }
   const view = await teacherWorkspace();
@@ -47,8 +49,6 @@ async function load(page: MiniPageInstance) {
     reviewCount: submissions.filter(
       (row) => row.taskState === "SUBMITTED" && row.academicState === "PENDING",
     ).length,
-    current: view.groupTree?.progress || 0,
-    target: view.groupTree?.threshold || 0,
     error: "",
   });
 }
@@ -56,23 +56,16 @@ Page({
   data: {
     navigation: buildNavigation("teacher", "groups"),
     groups: [],
+    workspaceId: "",
     selected: "",
     groupName: "",
     organizationName: "",
     memberCount: 0,
     pendingCount: 0,
     reviewCount: 0,
-    current: 0,
-    target: 0,
-    canCreateGroup: false,
-    adminOrgId: "",
-    adminOrgName: "",
-    creatingGroup: false,
-    newGroupName: "",
-    groupTypes: GROUP_TYPES,
-    groupTypeIndex: 0,
-    working: false,
     error: "",
+    groupNameInput: "",
+    creating: false,
   },
   async onShow() {
     try {
@@ -80,48 +73,6 @@ Page({
     } catch (error) {
       this.setData({ selected: "", error: error instanceof Error ? error.message : "加载失败" });
       showError(error);
-    }
-  },
-  toggleCreateGroup() {
-    this.setData({
-      creatingGroup: !this.data.creatingGroup,
-      newGroupName: "",
-      groupTypeIndex: 0,
-    });
-  },
-  editNewGroupName(event: { detail: { value?: string } }) {
-    this.setData({ newGroupName: event.detail.value || "" });
-  },
-  editGroupType(event: { detail: { value: string } }) {
-    const index = Number(event.detail.value);
-    if (Number.isInteger(index) && index >= 0 && index < GROUP_TYPES.length) {
-      this.setData({ groupTypeIndex: index });
-    }
-  },
-  async createGroup() {
-    if (this.data.working || !this.data.adminOrgId) return;
-    const name = String(this.data.newGroupName || "").trim();
-    if (!name) {
-      wx.showToast({ icon: "none", title: "请填写分组名称" });
-      return;
-    }
-    this.setData({ working: true });
-    try {
-      const type = GROUP_TYPES[Number(this.data.groupTypeIndex) || 0]?.value || "SCHOOL_CLASS";
-      const created = await command<{ id: string }>("CREATE_GROUP", {
-        organizationId: this.data.adminOrgId,
-        name,
-        type,
-      });
-      if (typeof accountShell === "function") await accountShell(true);
-      if (created?.id) await selectTeacherGroup(created.id);
-      this.setData({ creatingGroup: false, newGroupName: "", groupTypeIndex: 0 });
-      await load(this);
-      wx.showToast({ icon: "success", title: "分组已创建" });
-    } catch (error) {
-      showError(error);
-    } finally {
-      this.setData({ working: false });
     }
   },
   invite() {
@@ -133,9 +84,6 @@ Page({
   openMembers() {
     if (this.data.selected) navigate("/pages/teacher/members/index");
   },
-  openTree() {
-    if (this.data.selected) navigate("/pages/teacher/group-tree/index");
-  },
   async selectGroup(event: { currentTarget: { dataset: { id?: string } } }) {
     const id = event.currentTarget.dataset.id;
     if (!id) return;
@@ -144,6 +92,41 @@ Page({
       await load(this);
     } catch (error) {
       showError(error);
+    }
+  },
+  editGroupName(event: { detail: { value: string } }) {
+    this.setData({ groupNameInput: event.detail.value });
+  },
+  async createGroup() {
+    if (this.data.creating) return;
+    const workspaceId = String(this.data.workspaceId || "");
+    const name = String(this.data.groupNameInput || "").trim();
+    if (!workspaceId) {
+      this.setData({ error: "请先激活教师工作空间" });
+      replace("/pages/teacher/activation/index");
+      return;
+    }
+    if (!name) {
+      this.setData({ error: "请填写分组名称" });
+      return;
+    }
+    this.setData({ creating: true, error: "" });
+    try {
+      const group = await command<{ id: string; name: string }>("CREATE_GROUP", {
+        organizationId: workspaceId,
+        name,
+        type: "LEARNING_GROUP",
+      });
+      await selectTeacherGroup(group.id);
+      this.setData({ groupNameInput: "" });
+      await load(this);
+      wx.showToast({ icon: "success", title: "分组已创建" });
+      navigate("/pages/teacher/members/index");
+    } catch (error) {
+      this.setData({ error: error instanceof Error ? error.message : "创建分组失败，请重试" });
+      showError(error);
+    } finally {
+      this.setData({ creating: false });
     }
   },
 });

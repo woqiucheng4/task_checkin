@@ -21,13 +21,16 @@ export type TenantScope =
 
 export interface ActorContext {
   readonly accountId: string;
-  readonly mode: "ACCOUNT" | "CHILD" | "PLATFORM" | "CONTENT_PROVIDER";
-  readonly childId?: string;
+  readonly mode: "ACCOUNT" | "PLATFORM" | "CONTENT_PROVIDER";
   readonly contentProviderId?: string;
 }
 
 export interface Account extends MutableRecord {
   readonly openId: string;
+  /** Optional profile data explicitly supplied by the account owner. */
+  displayName?: string;
+  /** Private CloudBase asset owned by this account; never a public file URL. */
+  avatarAssetId?: string;
   status: ActiveStatus;
 }
 
@@ -68,7 +71,17 @@ export interface GuardianLink extends MutableRecord {
   status: MembershipStatus;
 }
 
-export type OrganizationType = "SCHOOL" | "TUTORING";
+export type OrganizationType = "SCHOOL" | "TUTORING" | "TEACHER_WORKSPACE";
+
+export interface TeacherActivationCode extends BaseRecord {
+  readonly codeHash: string;
+  readonly expiresAt: IsoInstant;
+  readonly issuedByAccountId: string;
+  status: "ACTIVE" | "REDEEMED" | "REVOKED";
+  readonly redeemedByAccountId?: string;
+  readonly redeemedAt?: IsoInstant;
+  readonly revokedAt?: IsoInstant;
+}
 
 export interface Organization extends MutableRecord {
   name: string;
@@ -89,7 +102,12 @@ export interface OrganizationMember extends MutableRecord {
   status: MembershipStatus;
 }
 
-export type GroupType = "SCHOOL_CLASS" | "TUTORING_CLASS" | "INTEREST" | "TEMPORARY";
+export type GroupType =
+  | "SCHOOL_CLASS"
+  | "TUTORING_CLASS"
+  | "INTEREST"
+  | "TEMPORARY"
+  | "LEARNING_GROUP";
 
 export interface Group extends MutableRecord {
   readonly organizationId: string;
@@ -209,6 +227,7 @@ export interface Task extends MutableRecord {
   readonly sourceScope: TenantScope;
   readonly groupId?: string;
   readonly publisherAccountId: string;
+  readonly sourceAssetIds: readonly string[];
   readonly title: string;
   readonly description?: string;
   readonly category: TaskCategory;
@@ -398,7 +417,11 @@ export interface FruitWishLink extends BaseRecord {
 }
 
 export interface MediaAsset extends MutableRecord {
+  readonly uploadRequestId?: string;
+  readonly uploadConfirmationRequestId?: string;
+  readonly uploadedAt?: IsoInstant;
   readonly fileId?: string;
+  readonly assignmentId?: string;
   readonly ownerScope: TenantScope;
   readonly uploaderAccountId: string;
   readonly purpose: "TASK_SOURCE" | "SUBMISSION_EVIDENCE" | "AVATAR";
@@ -407,7 +430,7 @@ export interface MediaAsset extends MutableRecord {
   readonly storageKey: string;
   readonly visibleRoles: readonly string[];
   readonly expiresAt: IsoInstant;
-  status: "PENDING_UPLOAD" | "ACTIVE" | "DELETED";
+  status: "PENDING_UPLOAD" | "UPLOADING" | "QUARANTINED" | "ACTIVE" | "DELETING" | "DELETED";
   deletedAt?: IsoInstant;
 }
 
@@ -425,6 +448,26 @@ export interface TaskDraft extends MutableRecord {
   dueAt?: IsoInstant;
   submissionMode?: SubmissionMode;
   status: "DRAFT" | "PUBLISHED" | "DISCARDED";
+}
+
+/** Immutable, privacy-preserving record of an AI task-draft invocation. */
+export interface AiInvocation extends BaseRecord {
+  readonly status: "RESERVED" | "SUCCEEDED" | "FAILED";
+  readonly errorCategory?: "INPUT_UNAVAILABLE" | "PROVIDER_FAILURE" | "PERSISTENCE_FAILURE";
+  readonly draftId?: string;
+  readonly actorAccountId: string;
+  readonly assetId: string;
+  readonly inputByteSize: number;
+  readonly inputImageCount: number;
+  readonly inputSha256?: string;
+  readonly provider?: string;
+  readonly providerVersion?: string;
+  readonly requestId: string;
+  readonly resultSummary?: Readonly<{
+    readonly confidence: number;
+    readonly recognizedFieldCount: number;
+  }>;
+  readonly tenantScope: TenantScope;
 }
 
 export interface AuditLog extends BaseRecord {
@@ -494,6 +537,14 @@ export interface CommandReceipt extends BaseRecord {
   readonly requestId: string;
   readonly action: string;
   readonly result: unknown;
+  readonly authorization?: {
+    readonly command: string;
+    readonly dependencies: readonly {
+      readonly collection: CollectionName;
+      readonly id: string;
+      readonly snapshot: string;
+    }[];
+  };
 }
 
 export interface PublicPoolEvent extends BaseRecord {
@@ -503,6 +554,8 @@ export interface PublicPoolEvent extends BaseRecord {
 }
 
 export interface DomainSchema {
+  aiInvocations: AiInvocation;
+  teacherActivationCodes: TeacherActivationCode;
   accounts: Account;
   families: Family;
   familyMembers: FamilyMember;

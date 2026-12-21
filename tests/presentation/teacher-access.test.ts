@@ -9,7 +9,7 @@ describe("teacher workspace authorization", () => {
     const other = await seed.identity.createGroup(seed.teacher, {
       name: "另一分组",
       organizationId: seed.organization.id,
-      type: "SCHOOL_CLASS",
+      type: "LEARNING_GROUP",
       requestId: "queue-other-group-0001",
     });
     const invite = await seed.invitations.createGroupInvitation(seed.teacher, {
@@ -31,6 +31,7 @@ describe("teacher workspace authorization", () => {
     const membership = seed.memberships[0];
     if (!membership) throw new Error("Missing membership");
     await seed.invitations.withdrawChild(seed.guardian, {
+      childId: seed.firstChild.id,
       childGroupMembershipId: membership.id,
       requestId: "queue-withdraw-0001",
     });
@@ -84,7 +85,7 @@ describe("teacher workspace authorization", () => {
     const seed = await createSubmittedTaskScenario("ORGANIZATION", "TEXT");
     const service = new PresentationService(seed.harness);
     expect((await service.accountShell(seed.teacher)).groups).toMatchObject([
-      { id: seed.group.id, role: "ORGANIZATION_ADMIN" },
+      { id: seed.group.id, role: "TEACHER" },
     ]);
     expect(await service.groupWorkspace(seed.teacher, { groupId: seed.group.id })).toMatchObject({
       group: { id: seed.group.id },

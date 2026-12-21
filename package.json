@@ -3,20 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "npm@11.12.1",
-  "engines": {
-    "node": ">=24.15.0 <25",
-    "npm": ">=11 <12"
-  },
   "scripts": {
     "admin:build": "npm --prefix admin-web run build",
     "admin:dev": "npm --prefix admin-web run dev --",
     "admin:test": "npm --prefix admin-web run test --",
-    "build": "node scripts/setup-dev.mjs && npm run build:types && node scripts/build-deployment.mjs",
-    "build:types": "tsc -p tsconfig.build.json",
-    "build:deploy": "npm run build",
-    "dev:check": "node scripts/check-dev.mjs",
-    "prepare": "npm run build",
+    "build": "tsc -p tsconfig.build.json",
+    "build:deploy": "npm run build && node scripts/build-deployment.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint .",

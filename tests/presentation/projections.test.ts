@@ -79,7 +79,7 @@ describe("UI presentation projections", () => {
     expect(view.children).toEqual([
       expect.objectContaining({ id: seed.firstChild.id, selected: true }),
     ]);
-    expect(view.today.items.map((item) => item.source)).toEqual(["FAMILY", "SCHOOL"]);
+    expect(view.today.items.map((item) => item.source)).toEqual(["FAMILY", "LEARNING_GROUP"]);
     expect(view.today).toMatchObject({ completedCount: 0, requiredCount: 2 });
   });
 
@@ -108,13 +108,38 @@ describe("UI presentation projections", () => {
     await submissions.submit(
       {
         accountId: seed.guardian.accountId,
-        childId: seed.firstChild.id,
-        mode: "CHILD",
+
+        mode: "ACCOUNT",
       },
       {
+        childId: seed.firstChild.id,
         assignmentId: assignment?.id ?? "missing",
         mediaAssetIds: [],
         requestId: "presentation-review-submit",
+      },
+    );
+    const familyTask = await tasks.publishFamilyTask(seed.guardian, {
+      ...taskInput,
+      childIds: [seed.firstChild.id],
+      familyId: seed.family.id,
+      requestId: "presentation-family-review-task",
+      requiresAcademicReview: false,
+      title: "家庭朗读",
+    });
+    const familyAssignment = (
+      await seed.harness.repository.query("taskAssignments", { taskId: familyTask.id })
+    )[0];
+    await submissions.submit(
+      {
+        accountId: seed.guardian.accountId,
+
+        mode: "ACCOUNT",
+      },
+      {
+        childId: seed.firstChild.id,
+        assignmentId: familyAssignment?.id ?? "missing-family",
+        mediaAssetIds: [],
+        requestId: "presentation-family-review-submit",
       },
     );
     const presentation = new PresentationService(seed.harness);
@@ -129,7 +154,11 @@ describe("UI presentation projections", () => {
     });
 
     expect(familyQueue.items).toEqual([
-      expect.objectContaining({ assignmentId: assignment?.id, childLabel: "孩子1" }),
+      expect.objectContaining({
+        assignmentId: familyAssignment?.id,
+        childLabel: "孩子1",
+        source: "FAMILY",
+      }),
     ]);
     expect(teacherQueue.items).toEqual([
       expect.objectContaining({
@@ -180,7 +209,7 @@ describe("UI presentation projections", () => {
 
     expect(institution).toMatchObject({
       groups: [{ id: seed.group.id, memberCount: 1 }],
-      organization: { id: seed.organization.id, name: "青禾学校" },
+      organization: { id: seed.organization.id, name: "青禾老师", type: "TEACHER_WORKSPACE" },
     });
     expect(platform.metrics).toMatchObject({ activeOrganizations: 1, contentProviders: 1 });
     expect(providerView.templates).toEqual([expect.objectContaining({ title: "观察一片叶子" })]);

@@ -1,4 +1,4 @@
-import type { AuditLog, CollectionName, DomainSchema } from "../domain/model.js";
+import type { AuditLog, CollectionName, DomainSchema, MediaAsset } from "../domain/model.js";
 import type { IdGenerator } from "../shared/ids.js";
 import type { Clock } from "../shared/time.js";
 
@@ -43,16 +43,22 @@ export interface RecognizedTaskFields {
   readonly category?: string;
   readonly startsAt?: string;
   readonly dueAt?: string;
+  readonly submissionMode?: string;
   readonly confidence: number;
   readonly provider: string;
   readonly providerVersion: string;
 }
 
-export interface OcrProvider {
-  recognize(storageKey: string): Promise<RecognizedTaskFields>;
+export interface TaskDraftProvider {
+  generateTaskDraft(input: {
+    readonly image: Uint8Array;
+    readonly mimeType: MediaAsset["mimeType"];
+    readonly requestId: string;
+  }): Promise<RecognizedTaskFields>;
 }
 
 export interface MediaStorage {
+  read(fileId: string): Promise<Uint8Array>;
   upload?(storageKey: string, content: Uint8Array): Promise<string>;
   downloadUrl?(fileId: string): Promise<string>;
   createUploadUrl(storageKey: string, expiresAt: string): Promise<string>;

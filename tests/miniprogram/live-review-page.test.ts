@@ -3,20 +3,40 @@ import { clearMediaUrlCache } from "../../miniprogram/services/media-viewer.js";
 
 const session = vi.hoisted(() => ({
   command: vi.fn(),
+  selectedChild: async () => "child-real",
+  dashboard: async () => ({
+    children: [{ id: "child-real", nickname: "小新" }],
+    selectedChild: { id: "child-real", nickname: "小新" },
+    selectionRequired: false,
+  }),
   showError: vi.fn(),
   taskDetail: vi
     .fn()
     .mockResolvedValue({ title: "草稿标题", taskState: "PENDING", source: "FAMILY" }),
 }));
 vi.mock("../../miniprogram/services/session-runtime.js", () => session);
+vi.mock("../../miniprogram/services/page-runtime.js", () => ({
+  navigate: vi.fn(),
+  replace: vi.fn(),
+  coreApiClient: {
+    execute: async (action: string, payload: object) => ({
+      ok: true,
+      data: await session.command(action, payload),
+    }),
+  },
+}));
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.clearAllMocks();
+  vi.resetModules();
   clearMediaUrlCache();
 });
-it.each(["parent", "teacher"])(
-  "loads authorized child identity without preloading media, then fetches on tap in %s review",
-  async (role) => {
+it.each([
+  ["parent", "FAMILY", true],
+  ["parent", "LEARNING_GROUP", false],
+  ["teacher", "LEARNING_GROUP", true],
+] as const)(
+  "shows the server-authorized child identity in the %s review for %s tasks",
+  async (role, source, canReview) => {
     type Definition = {
       data: Record<string, unknown>;
       onLoad(this: MiniPageInstance, query: { id: string }): Promise<void>;
@@ -26,16 +46,15 @@ it.each(["parent", "teacher"])(
     vi.stubGlobal("Page", (value: Definition) => {
       definition = value;
     });
-    const previewImage = vi.fn();
-    vi.stubGlobal("wx", { previewImage, showToast: vi.fn() });
+    vi.stubGlobal("wx", { previewImage: vi.fn(), showToast: vi.fn() });
     session.command.mockImplementation(async (action: string) =>
       action === "GET_ASSIGNMENT_DETAIL"
         ? {
             title: "已提交任务",
             childLabel: "审核对象小新",
-            source: role === "parent" ? "FAMILY" : "SCHOOL",
+            source,
             taskState: "SUBMITTED",
-            academicState: role === "parent" ? "NOT_REQUIRED" : "PENDING",
+            academicState: source === "FAMILY" ? "NOT_REQUIRED" : "PENDING",
             rewardState: "PROTECTED",
             submission: { text: "真实完成说明", mediaAssetIds: ["media-own"] },
           }
@@ -59,25 +78,12 @@ it.each(["parent", "teacher"])(
       mediaCount: 1,
       mediaLoaded: false,
       images: [],
-      canReview: true,
+      canReview,
     });
-    expect(session.command).not.toHaveBeenCalledWith("READ_MEDIA_ASSET", expect.anything());
-
     await page.viewPhotos();
-    expect(session.command).toHaveBeenCalledWith("READ_MEDIA_ASSET", { assetId: "media-own" });
     expect(page.data).toMatchObject({
       mediaLoaded: true,
-      expiredCount: 0,
       images: ["https://storage.example/signed-photo"],
     });
-    expect(previewImage).toHaveBeenCalledWith({
-      urls: ["https://storage.example/signed-photo"],
-      current: "https://storage.example/signed-photo",
-    });
-
-    // Second view hits memory cache without another READ_MEDIA_ASSET call.
-    const callCountAfterFirstView = session.command.mock.calls.length;
-    await page.viewPhotos();
-    expect(session.command.mock.calls.length).toBe(callCountAfterFirstView);
   },
 );

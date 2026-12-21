@@ -1,6 +1,8 @@
 import type { CollectionName } from "../domain/model.js";
 
 export const COLLECTIONS = {
+  aiInvocations: "task_checkin_ai_invocations",
+  teacherActivationCodes: "task_checkin_teacher_activation_codes",
   accounts: "task_checkin_accounts",
   auditLogs: "task_checkin_audit_logs",
   childGroupMemberships: "task_checkin_child_group_memberships",
@@ -53,6 +55,33 @@ export interface CloudBaseIndexDefinition {
 
 export const CLOUDBASE_INDEXES: readonly CloudBaseIndexDefinition[] = [
   {
+    collection: "aiInvocations",
+    name: "ai_actor_request_status_unique",
+    fields: [
+      { field: "actorAccountId", direction: "asc" },
+      { field: "requestId", direction: "asc" },
+      { field: "status", direction: "asc" },
+    ],
+    unique: true,
+  },
+  {
+    collection: "teacherActivationCodes",
+    name: "teacher_activation_hash_status",
+    fields: [
+      { field: "codeHash", direction: "asc" },
+      { field: "status", direction: "asc" },
+    ],
+    unique: true,
+  },
+  {
+    collection: "teacherActivationCodes",
+    name: "teacher_activation_expiry_status",
+    fields: [
+      { field: "expiresAt", direction: "asc" },
+      { field: "status", direction: "asc" },
+    ],
+  },
+  {
     collection: "accounts",
     name: "open_id_unique",
     fields: [{ field: "openId", direction: "asc" }],
@@ -93,9 +122,10 @@ export const CLOUDBASE_INDEXES: readonly CloudBaseIndexDefinition[] = [
   },
   {
     collection: "commandReceipts",
-    name: "actor_request_unique",
+    name: "actor_action_request_unique",
     fields: [
       { field: "accountId", direction: "asc" },
+      { field: "action", direction: "asc" },
       { field: "requestId", direction: "asc" },
     ],
     unique: true,

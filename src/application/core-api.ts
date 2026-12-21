@@ -1,16 +1,23 @@
 import { CommercialService } from "./commercial-service.js";
+import { authorizedReceipt } from "./authorized-receipt.js";
 import { GovernanceService } from "./governance-service.js";
 import { GroupOrchardService } from "./group-orchard-service.js";
 import { IdentityService } from "./identity-service.js";
 import { InvitationService } from "./invitation-service.js";
 import { MediaService } from "./media-service.js";
+import { MvpPolicy } from "./mvp-policy.js";
+import { AiGateway } from "./ai-gateway.js";
 import { OrchardService } from "./orchard-service.js";
-import type { ApplicationDependencies, MediaStorage, OcrProvider } from "./ports.js";
+import type { ApplicationDependencies, MediaStorage, TaskDraftProvider } from "./ports.js";
 import { PresentationService } from "./presentation-service.js";
 import { ReviewService } from "./review-service.js";
 import { SubmissionService } from "./submission-service.js";
 import { SunlightService } from "./sunlight-service.js";
 import { TaskService } from "./task-service.js";
+import {
+  TeacherActivationService,
+  TEACHER_ACTIVATION_ACTIONS,
+} from "./teacher-activation-service.js";
 import { ViewModelService } from "./view-models.js";
 import { WishService } from "./wish-service.js";
 import type { ActorContext, CommandReceipt } from "../domain/model.js";
@@ -18,7 +25,9 @@ import { DomainError } from "../shared/errors.js";
 import { commandFailure, commandSuccess, type CommandResult } from "../shared/result.js";
 
 export const CORE_ACTIONS = [
+  ...TEACHER_ACTIVATION_ACTIONS,
   "BOOTSTRAP_ACCOUNT",
+  "UPDATE_ACCOUNT_PROFILE",
   "GET_ACCOUNT_SHELL",
   "GET_FAMILY_SETTINGS",
   "GET_CHILD_GROUPS",
@@ -143,8 +152,12 @@ export interface CoreAuthContext {
 }
 
 export interface CoreActorSelection {
-  readonly mode: "ACCOUNT" | "CHILD" | "CONTENT_PROVIDER" | "PLATFORM";
-  readonly childId?: string;
+  /**
+   * An actor selection can refine an authenticated account for platform or
+   * content-provider operations. Children are resources owned by an account,
+   * never a public request identity.
+   */
+  readonly mode: "ACCOUNT" | "CONTENT_PROVIDER" | "PLATFORM";
   readonly contentProviderId?: string;
 }
 
@@ -157,7 +170,12 @@ export interface CoreCommand {
 
 export interface CoreApiDependencies extends ApplicationDependencies {
   readonly mediaStorage?: MediaStorage;
-  readonly ocrProvider?: OcrProvider;
+  /** Defaults to enabled; the runtime maps AI_TASK_DRAFT_ENABLED into this switch. */
+  readonly aiTaskDraftEnabled?: boolean;
+  readonly aiTaskDraftGlobalDailyLimit?: number;
+  readonly aiTaskDraftAccountDailyLimit?: number;
+  readonly mvpPolicy?: MvpPolicy;
+  readonly taskDraftProvider?: TaskDraftProvider;
 }
 
 export interface CoreApi {
@@ -166,6 +184,7 @@ export interface CoreApi {
 
 export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
   const services = createServices(dependencies);
+  const mvpPolicy = dependencies.mvpPolicy ?? new MvpPolicy({ enabled: false });
   return {
     async handle(rawCommand, authContext) {
       try {
@@ -182,6 +201,7 @@ export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
         if (command.action === "BOOTSTRAP_ACCOUNT") {
           const requestId = requireRequestId(command.requestId);
           if (account !== undefined) {
+            if (account.status !== "ACTIVE") throw new DomainError("UNAUTHORIZED", "账号已停用");
             const replay = await findReceipt(dependencies, account.id, command.action, requestId);
             if (replay !== undefined) {
               return commandSuccess(replay.result);
@@ -199,21 +219,57 @@ export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
         }
 
         const actor = await resolveActor(dependencies, account.id, command.actor, authContext);
+        mvpPolicy.assertAllowed(command.action, actor);
+        // Only these services opt out of guarded transactional receipts: they own
+        // authorization-before-replay, external IO, or lifecycle retry semantics.
+        // Every other write (including future actions) defaults to authorizedReceipt.
+        if (
+          (TEACHER_ACTIVATION_ACTIONS as readonly string[]).includes(command.action) ||
+          [
+            "ACADEMIC_REVIEW",
+            "FAMILY_REVIEW",
+            "PUBLISH_FAMILY_TASK",
+            "PUBLISH_GROUP_TASK",
+            "PUBLISH_TASK_DRAFT",
+            "DELETE_EXPIRED_MEDIA",
+            "COMPLETE_REVISION",
+            "CLAIM_INVITATION",
+            "RECOGNIZE_TASK_DRAFT",
+            "SUBMIT_TASK",
+            "SUPPLEMENT_SUBMISSION",
+            "ACCEPT_LATE_CHALLENGE",
+            "CREATE_UPLOAD_INTENT",
+            "UPLOAD_MEDIA_CONTENT",
+            "RECORD_UPLOAD",
+            "ATTACH_SUBMISSION_EVIDENCE",
+            "START_TREE",
+            "RENAME_TREE",
+            "HARVEST_TREE",
+          ].includes(command.action)
+        ) {
+          return commandSuccess(
+            await dispatch(services, command.action, actor, command.payload, command.requestId),
+          );
+        }
         if (isWrite) {
           const requestId = requireRequestId(command.requestId);
-          const replay = await findReceipt(dependencies, account.id, command.action, requestId);
-          if (replay !== undefined) {
-            return commandSuccess(replay.result);
-          }
-          const result = await dispatch(
-            services,
-            command.action,
-            actor,
-            command.payload,
-            requestId,
+          return commandSuccess(
+            await authorizedReceipt(
+              dependencies,
+              actor,
+              command.action,
+              requestId,
+              command.payload,
+              (repository) =>
+                dispatch(
+                  createServices({ ...dependencies, repository }),
+                  command.action,
+                  actor,
+                  command.payload,
+                  requestId,
+                ),
+            ),
           );
-          await saveReceipt(dependencies, account.id, command.action, requestId, result);
-          return commandSuccess(result);
         }
         return commandSuccess(
           await dispatch(services, command.action, actor, command.payload, command.requestId),
@@ -226,6 +282,7 @@ export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
 }
 
 interface Services {
+  readonly teacherActivations: TeacherActivationService;
   readonly commercial: CommercialService;
   readonly governance: GovernanceService;
   readonly groupOrchard: GroupOrchardService;
@@ -244,18 +301,23 @@ interface Services {
 function createServices(dependencies: CoreApiDependencies): Services {
   const sunlight = new SunlightService(dependencies);
   return {
+    teacherActivations: new TeacherActivationService(dependencies),
     commercial: new CommercialService(dependencies),
     governance: new GovernanceService(dependencies),
     groupOrchard: new GroupOrchardService(dependencies),
     identity: new IdentityService(dependencies),
     invitations: new InvitationService(dependencies),
-    ...(dependencies.mediaStorage === undefined || dependencies.ocrProvider === undefined
+    ...(dependencies.mediaStorage === undefined || dependencies.taskDraftProvider === undefined
       ? {}
       : {
           media: new MediaService(
             dependencies,
             dependencies.mediaStorage,
-            dependencies.ocrProvider,
+            new AiGateway(dependencies, dependencies.mediaStorage, dependencies.taskDraftProvider, {
+              enabled: dependencies.aiTaskDraftEnabled ?? true,
+              globalDailyLimit: dependencies.aiTaskDraftGlobalDailyLimit ?? 100,
+              accountDailyLimit: dependencies.aiTaskDraftAccountDailyLimit ?? 5,
+            }),
           ),
         }),
     orchard: new OrchardService(dependencies),
@@ -275,14 +337,34 @@ function parseCommand(raw: unknown): CoreCommand {
   if (!isRecord(raw.payload)) {
     throw new DomainError("INVALID_COMMAND", "payload 必须是对象");
   }
-  if (raw.actor !== undefined && !isRecord(raw.actor)) {
+  const actor = parseActorSelection(raw.actor);
+  return {
+    action: raw.action as CoreAction,
+    ...(actor === undefined ? {} : { actor }),
+    payload: raw.payload,
+    ...(typeof raw.requestId === "string" ? { requestId: raw.requestId } : {}),
+  };
+}
+
+function parseActorSelection(value: unknown): CoreActorSelection | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    throw new DomainError("INVALID_COMMAND", "actor 选择无效");
+  }
+  if (value.mode === "CHILD") {
+    throw new DomainError("INVALID_COMMAND", "孩子不能作为登录或请求身份");
+  }
+  if (value.mode === "ACCOUNT" || value.mode === "PLATFORM") {
+    return { mode: value.mode };
+  }
+  if (value.mode !== "CONTENT_PROVIDER") {
     throw new DomainError("INVALID_COMMAND", "actor 选择无效");
   }
   return {
-    action: raw.action as CoreAction,
-    ...(raw.actor === undefined ? {} : { actor: raw.actor as unknown as CoreActorSelection }),
-    payload: raw.payload,
-    ...(typeof raw.requestId === "string" ? { requestId: raw.requestId } : {}),
+    mode: "CONTENT_PROVIDER",
+    ...(typeof value.contentProviderId === "string"
+      ? { contentProviderId: value.contentProviderId }
+      : {}),
   };
 }
 
@@ -298,24 +380,6 @@ async function resolveActor(
       throw new DomainError("FORBIDDEN", "当前运行时身份不是平台运营人员");
     }
     return { accountId, mode: "PLATFORM" };
-  }
-  if (mode === "CHILD") {
-    if (selection?.childId === undefined) {
-      throw new DomainError("INVALID_COMMAND", "孩子模式必须选择孩子");
-    }
-    const guardian = (
-      await dependencies.repository.query(
-        "guardianLinks",
-        (link) =>
-          link.accountId === accountId &&
-          link.childId === selection.childId &&
-          link.status === "ACTIVE",
-      )
-    )[0];
-    if (guardian === undefined) {
-      throw new DomainError("FORBIDDEN", "当前账号没有该孩子的有效监护关系");
-    }
-    return { accountId, childId: selection.childId, mode: "CHILD" };
   }
   if (mode === "CONTENT_PROVIDER") {
     if (selection?.contentProviderId === undefined) {
@@ -342,8 +406,16 @@ async function dispatch(
 ): Promise<unknown> {
   const input = { ...payload, ...(requestId === undefined ? {} : { requestId }) };
   switch (action) {
+    case "ISSUE_TEACHER_ACTIVATION":
+      return services.teacherActivations.issue(actor, castInput(input));
+    case "REVOKE_TEACHER_ACTIVATION":
+      return services.teacherActivations.revoke(actor, castInput(input));
+    case "ACTIVATE_TEACHER_WORKSPACE":
+      return services.identity.activateTeacherWorkspace(actor, castInput(input));
     case "GET_ACCOUNT_SHELL":
       return services.presentation.accountShell(actor);
+    case "UPDATE_ACCOUNT_PROFILE":
+      return services.identity.updateAccountProfile(actor, castInput(input));
     case "GET_FAMILY_SETTINGS":
       return services.presentation.familySettings(actor, requireString(payload.familyId));
     case "GET_CHILD_GROUPS":
@@ -402,7 +474,11 @@ async function dispatch(
     case "CREATE_GROUP_INVITATION":
       return services.invitations.createGroupInvitation(actor, castInput(input));
     case "PREVIEW_GROUP_INVITATION":
-      return services.invitations.preview(actor, requireString(payload.code));
+      return services.invitations.preview(
+        actor,
+        requireString(payload.code),
+        requireString(payload.childId),
+      );
     case "CLAIM_INVITATION":
       return services.invitations.claimInvitation(actor, castInput(input));
     case "CREATE_FAMILY_INVITATION":
@@ -450,7 +526,11 @@ async function dispatch(
     case "COMPLETE_REVISION":
       return services.reviews.completeRevision(actor, castInput(input));
     case "GET_CHILD_TODAY":
-      return services.views.childToday(actor, requireString(payload.date));
+      return services.views.childToday(
+        actor,
+        requireString(payload.date),
+        requireString(payload.childId),
+      );
     case "START_TREE":
       return services.orchard.startTree(actor, castInput(input));
     case "RENAME_TREE":
@@ -458,7 +538,7 @@ async function dispatch(
     case "HARVEST_TREE":
       return services.orchard.harvestTree(actor, castInput(input));
     case "GET_CHILD_ORCHARD":
-      return services.orchard.orchardForChild(actor);
+      return services.orchard.orchardForChild(actor, requireString(payload.childId));
     case "CREATE_WISH":
       return services.wishes.createWish(actor, castInput(input));
     case "UPDATE_WISH":
@@ -476,7 +556,11 @@ async function dispatch(
     case "START_GROUP_TREE":
       return services.groupOrchard.startGroupTree(actor, castInput(input));
     case "GET_GROUP_PROGRESS":
-      return services.groupOrchard.groupProgressForChild(actor, requireString(payload.groupId));
+      return services.groupOrchard.groupProgressForChild(
+        actor,
+        requireString(payload.groupId),
+        requireString(payload.childId),
+      );
     case "HARVEST_GROUP_TREE":
       return services.groupOrchard.harvestGroupTree(actor, castInput(input));
     case "CREATE_UPLOAD_INTENT":
@@ -484,7 +568,11 @@ async function dispatch(
     case "UPLOAD_MEDIA_CONTENT":
       return requireMedia(services).uploadContent(actor, castInput(input));
     case "GET_ASSIGNMENT_DETAIL":
-      return services.submissions.detail(actor, requireString(payload.assignmentId));
+      return services.submissions.detail(
+        actor,
+        requireString(payload.assignmentId),
+        payload.childId === undefined ? undefined : requireString(payload.childId),
+      );
     case "RECORD_UPLOAD":
       return requireMedia(services).recordUpload(actor, castInput(input));
     case "RECOGNIZE_TASK_DRAFT":
@@ -496,7 +584,11 @@ async function dispatch(
     case "ATTACH_SUBMISSION_EVIDENCE":
       return requireMedia(services).attachSubmissionEvidence(actor, castInput(input));
     case "READ_MEDIA_ASSET":
-      return requireMedia(services).readAsset(actor, requireString(payload.assetId));
+      return requireMedia(services).readAsset(
+        actor,
+        requireString(payload.assetId),
+        payload.childId === undefined ? undefined : requireString(payload.childId),
+      );
     case "DELETE_EXPIRED_MEDIA":
       return requireMedia(services).deleteExpiredAssets(actor, castInput(input));
     case "GRANT_SUPPORT_ACCESS":

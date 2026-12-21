@@ -8,16 +8,19 @@
   <button wx:for="{{templates}}" wx:key="id" data-id="{{item.id}}" bindtap="useTemplate">{{selectedTemplate === item.id ? '已选：' : ''}}{{item.title}}</button>
   <view>复用任务内容，发布日期仍以当前表单为准。</view>
  </view>
- <button wx:if="{{mode === 'OCR'}}" class="ocr" bindtap="recognizePhoto"><t-icon name="camera" size="60rpx" color="#174E2A" /><view>图片识别服务尚未配置</view><text>不会生成虚假识别结果，请先手动填写</text></button>
+ <button wx:if="{{mode === 'OCR'}}" class="ocr" bindtap="recognizePhoto"><t-icon name="camera" size="60rpx" color="#174E2A" /><view>拍摄作业单或通知</view><text>识别结果只生成草稿，发布前必须由你确认</text></button>
+ <view wx:if="{{confidence}}" class="note">{{confidence}}</view>
  <view class="form">
+  <view wx:if="{{sourceAssetIds.length < 3}}" class="note" bindtap="recognizePhoto">继续添加题图（{{sourceAssetIds.length}}/3）</view>
+  <view wx:else class="note">已添加 3 张题图</view>
   <view class="field"><view class="label">任务名称</view><input maxlength="100" value="{{title}}" placeholder="例如：朗读课文" bindinput="editTitle" /></view>
   <view class="field"><view class="label">任务说明</view><textarea maxlength="1000" value="{{description}}" placeholder="填写具体要求" bindinput="editDescription" /></view>
   <view class="field"><view class="label">学科</view><picker range="{{categories}}" range-key="label" value="{{categoryIndex}}" bindchange="editCategory"><view class="select">{{categories[categoryIndex].label}}</view></picker></view>
   <view class="note">预计 {{estimatedMinutes}} 分钟 · {{importance === 'CHALLENGE' ? '挑战任务' : importance === 'FOCUS' ? '重点任务' : '必做任务'}} · {{allowLateSubmission ? '允许补交' : '不允许补交'}}</view>
   <view class="grid"><view class="field"><view class="label">任务日期</view><picker mode="date" value="{{date}}" bindchange="editDate"><view class="select">{{date}}</view></picker></view><view class="field"><view class="label">当天截止</view><picker mode="time" value="{{time}}" bindchange="editTime"><view class="select">{{time}}</view></picker></view></view>
-  <view class="field"><view class="label">重复周期</view><view class="modes"><button class="mode {{scheduleKind === 'ONCE' ? 'mode--selected' : ''}}" data-kind="ONCE" bindtap="chooseScheduleKind">仅一次</button><button class="mode {{scheduleKind === 'DAILY' ? 'mode--selected' : ''}}" data-kind="DAILY" bindtap="chooseScheduleKind">每天</button><button class="mode {{scheduleKind === 'WEEKLY' ? 'mode--selected' : ''}}" data-kind="WEEKLY" bindtap="chooseScheduleKind">每周</button></view><view wx:if="{{scheduleKind === 'WEEKLY'}}" class="weekdays"><button wx:for="{{weekdayOptions}}" wx:key="value" class="weekday {{item.active ? 'weekday--active' : ''}}" data-day="{{item.value}}" bindtap="toggleWeekday">{{item.label}}</button></view></view>
+  <view class="field"><view class="label">开始时间</view><picker mode="date" value="{{startsDate}}" bindchange="editStartsDate"><view class="select">{{startsDate}}</view></picker><picker mode="time" value="{{startsTime}}" bindchange="editStartsTime"><view class="select">{{startsTime}}</view></picker></view>
   <view class="field"><view class="label">提交方式</view><radio-group bindchange="editSubmissionMode"><label><radio value="CONFIRM" checked="{{submissionMode === 'CONFIRM'}}" />确认完成</label><label><radio value="TEXT" checked="{{submissionMode === 'TEXT'}}" />文字</label><label><radio value="PHOTO" checked="{{submissionMode === 'PHOTO'}}" />照片</label><label><radio value="TEXT_AND_PHOTO" checked="{{submissionMode === 'TEXT_AND_PHOTO'}}" />图文</label></radio-group></view>
-  <view class="review"><switch checked="{{requireReview}}" color="#174E2A" bindchange="editReview" /><view><view>需要教师学习审核</view><text>审核结果与家庭阳光确认分别记录</text></view></view>
-  <button class="primary" loading="{{working}}" disabled="{{working || !groupName}}" bindtap="publish">确认发布</button>
+  <view class="review"><view><view>提交后由教师审核</view><text>教师审核通过后自动发放一次任务阳光</text></view></view>
+  <button class="primary" loading="{{working}}" disabled="{{working || uploadingImage || !groupName}}" bindtap="publish">确认发布</button>
  </view>
 </view>

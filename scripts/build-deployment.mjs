@@ -3,7 +3,6 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { writeBuildFingerprint } from "./dev-environment.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 let local = {};
@@ -121,6 +120,17 @@ const manifest = {
   mode,
   resourceAppId,
   configured,
+  runtimeEnvironmentRequirements: {
+    optional: [
+      "DEEPSEEK_API_KEY",
+      "DEEPSEEK_BASE_URL",
+      "AI_TASK_DRAFT_ENABLED",
+      "AI_TASK_DRAFT_GLOBAL_DAILY_LIMIT",
+      "AI_TASK_DRAFT_ACCOUNT_DAILY_LIMIT",
+    ],
+    requiredSecrets: ["TEACHER_ACTIVATION_PEPPER"],
+    requiredForPrivateAiImageReads: ["TASK_CHECKIN_CLOUD_FILE_AUTHORITIES"],
+  },
   functionEnvironment: { ALLOWED_CALLER_APPIDS: appId },
   storagePrefix: "task-checkin/",
   collections: Object.values(COLLECTIONS),
@@ -131,8 +141,6 @@ const manifest = {
   collectionRules: { read: false, write: false },
 };
 await writeFile(join(root, "dist/deploy/manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-const fingerprint = await writeBuildFingerprint(root);
 console.log(
   `Built ${fnName}, ${manifest.collections.length} isolated collections; cloud configured: ${configured}`,
 );
-console.log(`UI SHA256: ${fingerprint.uiSha256}`);

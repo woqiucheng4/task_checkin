@@ -1,4 +1,4 @@
-import type { ApplicationDependencies, Transaction } from "./ports.js";
+import type { ApplicationDependencies, ReadRepository, Transaction } from "./ports.js";
 import type {
   ActorContext,
   Family,
@@ -12,7 +12,6 @@ import { AccessPolicy } from "../domain/policy.js";
 import { taskRewardAmount } from "../domain/rewards.js";
 import { DomainError } from "../shared/errors.js";
 import type { SunlightService } from "./sunlight-service.js";
-import { GroupOrchardService } from "./group-orchard-service.js";
 
 interface RequestBase {
   readonly requestId: string;
@@ -25,53 +24,50 @@ export interface ReviewResult {
 }
 
 export class ReviewService {
-  private readonly policy: AccessPolicy;
-
   constructor(
     private readonly dependencies: ApplicationDependencies,
     private readonly sunlight: SunlightService,
-  ) {
-    this.policy = new AccessPolicy(dependencies.repository);
-  }
+  ) {}
 
   async familyReview(
     actor: ActorContext,
     input: RequestBase & {
+      readonly childId: string;
       readonly assignmentId: string;
       readonly decision: "APPROVE" | "REVISION_REQUIRED" | "EXCUSE" | "WAIVE";
       readonly note?: string;
     },
   ): Promise<ReviewResult> {
     requireRequestId(input.requestId);
-    const repeated = await this.findRepeatedReview(actor, input, "FAMILY");
-    if (repeated !== undefined) {
-      return repeated;
-    }
-    const { assignment, task, family } = await this.loadContext(input.assignmentId);
-    const guardian = await this.policy.requireGuardian(actor, assignment.childId);
-    if (guardian.familyId !== assignment.familyId) {
-      throw new DomainError("FORBIDDEN", "监护关系不属于任务家庭");
-    }
-    if (assignment.taskState !== "SUBMITTED") {
-      throw new DomainError("CONFLICT", "只有已提交任务可以审核");
-    }
-    if (
-      (input.decision === "EXCUSE" || input.decision === "REVISION_REQUIRED") &&
-      task.source !== "FAMILY"
-    ) {
-      throw new DomainError("FORBIDDEN", "家长不能修改机构学习状态");
-    }
-    const now = this.dependencies.clock.now();
-    const review = makeReview(
-      this.dependencies.ids.next("review"),
-      assignment.id,
-      actor.accountId,
-      input,
-      "FAMILY",
-      now,
-    );
-
     return this.dependencies.repository.transaction(async (tx) => {
+      const { assignment, task, family } = await this.loadContext(input.assignmentId, tx);
+      const guardian = await new AccessPolicy(tx).requireChildScope(actor, input.childId);
+      if (assignment.childId !== input.childId) {
+        throw new DomainError("FORBIDDEN", "任务不属于当前选择的孩子");
+      }
+      if (guardian.familyId !== assignment.familyId) {
+        throw new DomainError("FORBIDDEN", "监护关系不属于任务家庭");
+      }
+      if (task.source !== "FAMILY") {
+        throw new DomainError("FORBIDDEN", "分组任务只能由老师进行学习审核");
+      }
+      const repeated = await this.findRepeatedReview(actor, input, "FAMILY", tx);
+      if (repeated !== undefined) {
+        return repeated;
+      }
+      if (assignment.taskState !== "SUBMITTED") {
+        throw new DomainError("CONFLICT", "只有已提交任务可以审核");
+      }
+      const now = this.dependencies.clock.now();
+      const review = makeReview(
+        this.dependencies.ids.next("review"),
+        assignment.id,
+        actor.accountId,
+        input,
+        "FAMILY",
+        now,
+      );
+
       let ledger: SunlightLedger | undefined;
       let patch: Parameters<Transaction["update"]>[2];
       if (input.decision === "APPROVE") {
@@ -162,59 +158,65 @@ export class ReviewService {
     revisionCompleted: boolean,
   ): Promise<ReviewResult> {
     requireRequestId(input.requestId);
-    const repeated = await this.findRepeatedReview(actor, input, "ACADEMIC");
-    if (repeated !== undefined) {
-      return repeated;
-    }
-    const { assignment, task, family } = await this.loadContext(input.assignmentId);
-    if (
-      task.source === "FAMILY" ||
-      task.groupId === undefined ||
-      assignment.organizationId === undefined
-    ) {
-      throw new DomainError("FORBIDDEN", "家庭任务没有机构学习审核");
-    }
-    await this.requireInstitutionReviewer(actor, task.groupId, assignment.organizationId);
-    if (assignment.taskState !== "SUBMITTED") {
-      throw new DomainError("CONFLICT", "只有已提交任务可以进行学习审核");
-    }
-    const now = this.dependencies.clock.now();
-    const review = makeReview(
-      this.dependencies.ids.next("review"),
-      assignment.id,
-      actor.accountId,
-      input,
-      "ACADEMIC",
-      now,
-    );
-
     return this.dependencies.repository.transaction(async (tx) => {
+      const { assignment, task, family } = await this.loadContext(input.assignmentId, tx);
+      if (
+        task.source !== "LEARNING_GROUP" ||
+        task.groupId === undefined ||
+        assignment.organizationId === undefined
+      ) {
+        throw new DomainError("FORBIDDEN", "只有学习小组任务可以进行老师学习审核");
+      }
+      await this.requireInstitutionReviewer(tx, actor, assignment, task);
+      const repeated = await this.findRepeatedReview(actor, input, "ACADEMIC", tx);
+      if (repeated !== undefined) return repeated;
+      const now = this.dependencies.clock.now();
+      const review = makeReview(
+        this.dependencies.ids.next("review"),
+        assignment.id,
+        actor.accountId,
+        input,
+        "ACADEMIC",
+        now,
+      );
+
+      const current = assignment;
+      if (input.decision === "APPROVE") {
+        const approved = (
+          await tx.query("reviewRecords", {
+            assignmentId: current.id,
+            decision: "APPROVED",
+            reviewType: "ACADEMIC",
+          })
+        )[0];
+        if (approved !== undefined) {
+          const ledger = (
+            await tx.query("sunlightLedgers", {
+              reason: "TASK_COMPLETED",
+              referenceId: current.id,
+            })
+          )[0];
+          return ledger === undefined
+            ? { assignment: current, review: approved }
+            : { assignment: current, ledger, review: approved };
+        }
+      }
+      if (current.taskState !== "SUBMITTED") {
+        throw new DomainError("CONFLICT", "只有已提交任务可以进行学习审核");
+      }
       let ledger: SunlightLedger | undefined;
       let patch: Parameters<Transaction["update"]>[2];
       if (input.decision === "APPROVE") {
-        let rewardState = assignment.rewardState;
-        if (assignment.rewardState !== "GRANTED") {
-          if (family.autoRewardInstitutionTasks) {
-            ledger = await this.sunlight.grantInTransaction(
-              tx,
-              actor.accountId,
-              assignment.childId,
-              {
-                amount: taskRewardAmount(family, task, assignment),
-                assignmentId: assignment.id,
-                reason: "TASK_COMPLETED",
-                requestId: input.requestId,
-              },
-            );
-            rewardState = "GRANTED";
-          } else {
-            rewardState = "PENDING_CONFIRMATION";
-          }
-        }
-        if (revisionCompleted && assignment.rewardState === "GRANTED") {
+        ledger = await this.sunlight.grantInTransaction(tx, actor.accountId, current.childId, {
+          amount: taskRewardAmount(family, task, current),
+          assignmentId: current.id,
+          reason: "TASK_COMPLETED",
+          requestId: input.requestId,
+        });
+        if (revisionCompleted && current.rewardState === "GRANTED") {
           ledger = await this.sunlight.grantInTransaction(tx, actor.accountId, assignment.childId, {
             amount: family.defaultRewards.revision,
-            assignmentId: assignment.id,
+            assignmentId: current.id,
             reason: "REVISION_COMPLETED",
             referenceId: `${assignment.id}:revision:${review.id}`,
             requestId: input.requestId,
@@ -222,7 +224,7 @@ export class ReviewService {
         }
         patch = {
           academicState: "APPROVED",
-          rewardState,
+          rewardState: "GRANTED",
           taskState: "COMPLETED",
           updatedAt: now,
         };
@@ -235,19 +237,13 @@ export class ReviewService {
       } else {
         patch = {
           academicState: "EXCUSED",
-          rewardState: assignment.rewardState === "GRANTED" ? "GRANTED" : "WAIVED",
+          rewardState: current.rewardState === "GRANTED" ? "GRANTED" : "WAIVED",
           taskState: "EXCUSED",
           updatedAt: now,
         };
       }
       await tx.insert("reviewRecords", review);
-      if (input.decision === "APPROVE") {
-        await new GroupOrchardService(this.dependencies).contributeForAcademicApproval(
-          tx,
-          assignment,
-        );
-      }
-      const updated = await tx.update("taskAssignments", assignment.id, patch);
+      const updated = await tx.update("taskAssignments", current.id, patch);
       await this.audit(
         tx,
         actor,
@@ -266,9 +262,10 @@ export class ReviewService {
     actor: ActorContext,
     input: { readonly assignmentId: string; readonly requestId: string },
     reviewType: ReviewRecord["reviewType"],
+    repository: ReadRepository = this.dependencies.repository,
   ): Promise<ReviewResult | undefined> {
     const review = (
-      await this.dependencies.repository.query("reviewRecords", {
+      await repository.query("reviewRecords", {
         assignmentId: input.assignmentId,
         requestId: input.requestId,
         reviewType,
@@ -278,14 +275,11 @@ export class ReviewService {
     if (review === undefined) {
       return undefined;
     }
-    const assignment = await this.dependencies.repository.read(
-      "taskAssignments",
-      input.assignmentId,
-    );
+    const assignment = await repository.read("taskAssignments", input.assignmentId);
     if (assignment === undefined) {
       throw new DomainError("CONFLICT", "审核记录缺少任务实例");
     }
-    const ledgers = await this.dependencies.repository.query(
+    const ledgers = await repository.query(
       "sunlightLedgers",
       (candidate) =>
         candidate.requestId === input.requestId &&
@@ -299,13 +293,14 @@ export class ReviewService {
 
   private async loadContext(
     assignmentId: string,
+    repository: ReadRepository = this.dependencies.repository,
   ): Promise<{ assignment: TaskAssignment; task: Task; family: Family }> {
-    const assignment = await this.dependencies.repository.read("taskAssignments", assignmentId);
+    const assignment = await repository.read("taskAssignments", assignmentId);
     if (assignment === undefined) {
       throw new DomainError("NOT_FOUND", "任务实例不存在");
     }
-    const task = await this.dependencies.repository.read("tasks", assignment.taskId);
-    const family = await this.dependencies.repository.read("families", assignment.familyId);
+    const task = await repository.read("tasks", assignment.taskId);
+    const family = await repository.read("families", assignment.familyId);
     if (task?.status !== "PUBLISHED" || family?.status !== "ACTIVE") {
       throw new DomainError("NOT_FOUND", "任务或家庭不存在");
     }
@@ -313,18 +308,54 @@ export class ReviewService {
   }
 
   private async requireInstitutionReviewer(
+    tx: Transaction,
     actor: ActorContext,
-    groupId: string,
-    organizationId: string,
+    assignment: TaskAssignment,
+    task: Task,
   ): Promise<void> {
-    try {
-      await this.policy.requireOrganizationRole(actor, organizationId, ["ORGANIZATION_ADMIN"]);
-    } catch (error) {
-      if (!(error instanceof DomainError) || error.code !== "FORBIDDEN") {
-        throw error;
-      }
-      await this.policy.requireGroupRole(actor, groupId);
+    if (
+      actor.mode !== "ACCOUNT" ||
+      task.groupId === undefined ||
+      assignment.organizationMemberId === undefined ||
+      task.groupId !== assignment.groupId ||
+      task.sourceScope.kind !== "ORGANIZATION" ||
+      task.sourceScope.organizationId !== assignment.organizationId
+    ) {
+      throw new DomainError("FORBIDDEN", "任务不属于当前可审核分组");
     }
+    const group = await tx.read("groups", task.groupId);
+    const organization =
+      group === undefined ? undefined : await tx.read("organizations", group.organizationId);
+    const memberships = await tx.query("childGroupMemberships", {
+      childId: assignment.childId,
+      groupId: task.groupId,
+      organizationId: assignment.organizationId,
+      organizationMemberId: assignment.organizationMemberId,
+      status: "ACTIVE",
+    });
+    const childMember = (
+      await tx.query("organizationMembers", {
+        organizationMemberId: assignment.organizationMemberId,
+        organizationId: assignment.organizationId,
+        childId: assignment.childId,
+        memberType: "CHILD",
+        status: "ACTIVE",
+      })
+    )[0];
+    if (
+      group?.status !== "ACTIVE" ||
+      organization?.status !== "ACTIVE" ||
+      group.organizationId !== assignment.organizationId ||
+      memberships.length === 0 ||
+      childMember === undefined
+    ) {
+      throw new DomainError("FORBIDDEN", "孩子已撤回授权或分组已停用");
+    }
+    const policy = new AccessPolicy(tx);
+    await policy.requireOrganizationRole(actor, group.organizationId);
+    const binding = await policy.requireGroupRole(actor, group.id);
+    if (binding.organizationId !== group.organizationId)
+      throw new DomainError("FORBIDDEN", "教师绑定不属于任务机构");
   }
 
   private async audit(

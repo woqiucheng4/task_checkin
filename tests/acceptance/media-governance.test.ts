@@ -43,7 +43,7 @@ describe("media governance acceptance", () => {
         mimeType: "image/jpeg",
         ownerScope: { kind: "ORGANIZATION", organizationId: institution.organization.id },
         purpose: "TASK_SOURCE",
-        retentionDays: 30,
+        retentionDays: 90,
       },
     );
     await scenario.call(institution.teacherOpenId, "RECORD_UPLOAD", {
@@ -51,6 +51,11 @@ describe("media governance acceptance", () => {
       observedByteSize: 512_000,
       observedMimeType: "image/jpeg",
     });
+    const sourceFileId = `cloud://test/${upload.asset.storageKey}`;
+    scenario.storage.setPrivateFile(sourceFileId, new Uint8Array(512_000));
+    await scenario.harness.repository.transaction((tx) =>
+      tx.update("mediaAssets", upload.asset.id, { fileId: sourceFileId }),
+    );
     const draft = await scenario.call<TaskDraft>(
       institution.teacherOpenId,
       "RECOGNIZE_TASK_DRAFT",
@@ -100,7 +105,7 @@ describe("media governance acceptance", () => {
     const family = await scenario.createFamilyWithChild();
     const platformOpenId = "wx-media-platform";
     await scenario.bootstrap(platformOpenId);
-    const childActor = { childId: family.child.id, mode: "CHILD" as const };
+    const childActor = { mode: "ACCOUNT" as const };
     const task = await scenario.call<Task>(family.openId, "PUBLISH_FAMILY_TASK", {
       ...ORDINARY_TASK,
       childIds: [family.child.id],
@@ -114,11 +119,12 @@ describe("media governance acceptance", () => {
       family.openId,
       "CREATE_UPLOAD_INTENT",
       {
+        childId: family.child.id,
         assignmentId: assignment.id,
         byteSize: 100_000,
         mimeType: "image/png",
         purpose: "SUBMISSION_EVIDENCE",
-        retentionDays: 1,
+        retentionDays: 90,
       },
       { actor: childActor },
     );
@@ -126,6 +132,7 @@ describe("media governance acceptance", () => {
       family.openId,
       "RECORD_UPLOAD",
       {
+        childId: family.child.id,
         assetId: upload.asset.id,
         observedByteSize: 100_000,
         observedMimeType: "image/png",
@@ -135,20 +142,49 @@ describe("media governance acceptance", () => {
     const submitted = await scenario.call<{ submission: Submission }>(
       family.openId,
       "SUBMIT_TASK",
-      { assignmentId: assignment.id, mediaAssetIds: [upload.asset.id] },
+      { childId: family.child.id, assignmentId: assignment.id, mediaAssetIds: [upload.asset.id] },
       { actor: childActor },
     );
     await scenario.call(
       family.openId,
       "ATTACH_SUBMISSION_EVIDENCE",
-      { assetId: upload.asset.id, submissionId: submitted.submission.id },
+      { childId: family.child.id, assetId: upload.asset.id, submissionId: submitted.submission.id },
       { actor: childActor },
     );
+    const linkCount = (
+      await scenario.harness.repository.query("submissionEvidenceLinks", {
+        submissionId: submitted.submission.id,
+      })
+    ).length;
+    for (const assetId of [null, {}, "   "]) {
+      await expect(
+        scenario.result(
+          family.openId,
+          "ATTACH_SUBMISSION_EVIDENCE",
+          { assetId, submissionId: submitted.submission.id },
+          { actor: childActor },
+        ),
+      ).resolves.toMatchObject({ error: { code: "INVALID_INPUT" }, ok: false });
+    }
+    expect(
+      await scenario.harness.repository.query("submissionEvidenceLinks", {
+        submissionId: submitted.submission.id,
+      }),
+    ).toHaveLength(linkCount);
 
     await expect(
-      scenario.call<MediaAsset>(family.openId, "READ_MEDIA_ASSET", { assetId: upload.asset.id }),
+      scenario.call<MediaAsset>(family.openId, "READ_MEDIA_ASSET", {
+        childId: family.child.id,
+        assetId: upload.asset.id,
+      }),
     ).resolves.toMatchObject({ id: upload.asset.id, status: "ACTIVE" });
-    scenario.harness.clock.set("2026-09-07T10:00:00.000Z");
+    await scenario.harness.repository.transaction((tx) =>
+      tx.update("taskAssignments", assignment.id, {
+        taskState: "COMPLETED",
+        updatedAt: scenario.harness.clock.now(),
+      }),
+    );
+    scenario.harness.clock.set("2026-12-05T10:00:00.000Z");
     await scenario.call(
       platformOpenId,
       "DELETE_EXPIRED_MEDIA",

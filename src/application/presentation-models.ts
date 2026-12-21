@@ -40,6 +40,10 @@ export interface GroupRoleView {
 }
 
 export interface AccountShellView {
+  readonly account: {
+    readonly displayName?: string;
+    readonly avatarAssetId?: string;
+  };
   readonly families: readonly FamilyWorkspaceView[];
   readonly organizations: readonly OrganizationWorkspaceView[];
   readonly groups: readonly GroupRoleView[];
@@ -47,6 +51,7 @@ export interface AccountShellView {
 
 export interface PresentationTaskItemView {
   readonly assignmentId: string;
+  readonly sourceAssetIds?: readonly string[];
   readonly title: string;
   readonly description?: string;
   readonly source: TaskSource;
