@@ -553,7 +553,84 @@ export interface PublicPoolEvent extends BaseRecord {
   readonly kind: "UNCLAIMED_SUNLIGHT_RETURNED";
 }
 
+export interface ParentPinCredential extends MutableRecord {
+  readonly accountId: string;
+  readonly familyId: string;
+  pinHash: string;
+  salt: string;
+  recoveryHash: string;
+  version: number;
+  failedAttempts: number;
+  lockedUntil: string;
+}
+
+export interface ParentPinAuthorization extends BaseRecord {
+  readonly accountId: string;
+  readonly familyId: string;
+  readonly childId: string;
+  readonly version: number;
+  readonly expiresAt: string;
+}
+
+export interface ParentPinOperation extends BaseRecord {
+  readonly accountId: string;
+  readonly action: string;
+}
+
+export interface WeeklyCounts {
+  total: number;
+  completed: number;
+  notCompleted: number;
+  pending: number;
+  cancelled: number;
+}
+
+export interface TeacherWeeklyReport extends MutableRecord {
+  readonly childId: string;
+  readonly childLabel: string;
+  readonly organizationId: string;
+  readonly groupId: string;
+  readonly publisherAccountId: string;
+  readonly weekStart: CalendarDate;
+  readonly weekEnd: CalendarDate;
+  readonly startsAt: IsoInstant;
+  readonly endsAt: IsoInstant;
+  readonly timeZone: "Asia/Shanghai";
+  readonly counts: WeeklyCounts;
+}
+
+export type WeeklyTreeState =
+  | { readonly available: false }
+  | ({ readonly available: true } & {
+      readonly currentTree: (ChildTree & { threshold: number }) | null;
+      readonly pendingSunlight: number;
+    });
+
+export interface WeeklyReport extends MutableRecord {
+  readonly childId: string;
+  readonly weekStart: CalendarDate;
+  readonly weekEnd: CalendarDate;
+  readonly startsAt: IsoInstant;
+  readonly endsAt: IsoInstant;
+  readonly timeZone: "Asia/Shanghai";
+  revision: number;
+  totals: WeeklyCounts;
+  bySource: { family: WeeklyCounts; teacher: WeeklyCounts };
+  sunlight: number;
+  treeStart: WeeklyTreeState;
+  treeEnd: WeeklyTreeState;
+  harvests: readonly ChildTree[];
+  tip: string;
+  methodology: string;
+}
+
 export interface DomainSchema {
+  weeklyReports: WeeklyReport;
+  teacherWeeklyReports: TeacherWeeklyReport;
+  parentPinCredentials: ParentPinCredential;
+  parentPinAuthorizations: ParentPinAuthorization;
+  parentPinOperations: ParentPinOperation;
+
   aiInvocations: AiInvocation;
   teacherActivationCodes: TeacherActivationCode;
   accounts: Account;

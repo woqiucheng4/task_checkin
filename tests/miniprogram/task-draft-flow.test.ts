@@ -25,6 +25,11 @@ vi.mock("../../miniprogram/services/teacher-runtime.js", () => ({
 
 type Definition = {
   data: Record<string, unknown>;
+  useTemplate(
+    this: MiniPageInstance,
+    event: { currentTarget: { dataset: { title: string } } },
+  ): void;
+  editDuration(this: MiniPageInstance, event: { detail: { value: string } }): void;
   editCategory(this: MiniPageInstance, event: { detail: { value: string } }): void;
   editSubmissionMode(this: MiniPageInstance, event: { detail: { value: string } }): void;
   editStartsDate(this: MiniPageInstance, event: { detail: { value: string } }): void;
@@ -398,4 +403,19 @@ it("does not start another image operation after retaining three sources", async
   await page.recognizePhoto();
 
   expect(bridge.coreExecute).not.toHaveBeenCalled();
+});
+
+it("uses the template category and lets a parent override duration before publishing", async () => {
+  const page = await loadPage("../../miniprogram/pages/parent/task-editor/index.js");
+  bridge.selectedFamily.mockResolvedValue({ id: "family-own" });
+  bridge.selectedChild.mockResolvedValue("child");
+  bridge.coreExecute.mockResolvedValue({ ok: true, data: {} });
+  page.useTemplate({ currentTarget: { dataset: { title: "阅读课外书 20 分钟" } } });
+  expect(page.data).toMatchObject({ estimatedMinutes: 20, category: "LANGUAGE", mode: "MANUAL" });
+  page.editDuration({ detail: { value: "4" } });
+  await page.publish();
+  expect(bridge.coreExecute).toHaveBeenCalledWith(
+    "PUBLISH_FAMILY_TASK",
+    expect.objectContaining({ estimatedMinutes: 30, category: "LANGUAGE", childIds: ["child"] }),
+  );
 });

@@ -48,7 +48,7 @@ it.each([
     });
     vi.stubGlobal("wx", { previewImage: vi.fn(), showToast: vi.fn() });
     session.command.mockImplementation(async (action: string) =>
-      action === "GET_ASSIGNMENT_DETAIL"
+      action === (role === "parent" ? "GET_PARENT_REVIEW_DETAIL" : "GET_ASSIGNMENT_DETAIL")
         ? {
             title: "已提交任务",
             childLabel: "审核对象小新",

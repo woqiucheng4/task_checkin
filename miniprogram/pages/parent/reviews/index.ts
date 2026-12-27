@@ -1,3 +1,5 @@
+import { clearParentPin, pinGeneration } from "../../../services/parent-pin-session.js";
+import { isPinError } from "../../../services/command-error.js";
 import type { ReviewQueueView } from "../../../../src/application/presentation-models.js";
 import { dashboard, selectChild, showError } from "../../../services/session-runtime.js";
 import {
@@ -17,7 +19,9 @@ const ACADEMIC_LABELS: Record<string, string> = {
 };
 
 async function load(page: MiniPageInstance) {
+  const generation = pinGeneration();
   page.setData({
+    pinRequired: false,
     loading: true,
     error: "",
     items: [],
@@ -33,6 +37,7 @@ async function load(page: MiniPageInstance) {
       kind: "FAMILY",
     });
     await requireCurrentChild(home.selectedChild.id);
+    if (generation !== pinGeneration()) return;
     const rows = queue.items.map((item) => {
       const isFamily = "source" in item && item.source === "FAMILY";
       const submissionMode = "submissionMode" in item ? item.submissionMode : "CONFIRM";
@@ -52,6 +57,12 @@ async function load(page: MiniPageInstance) {
       batchEligibleIds: rows.filter((row) => row.batchEligible).map((row) => row.id),
     });
   } catch (error) {
+    if (generation !== pinGeneration()) return;
+    if (isPinError(error)) {
+      clearParentPin();
+      page.setData({ pinRequired: true });
+      return;
+    }
     showError(error);
     page.setData({ error: error instanceof Error ? error.message : "加载失败" });
   } finally {
@@ -60,6 +71,7 @@ async function load(page: MiniPageInstance) {
 }
 Page({
   data: {
+    pinRequired: false,
     children: [],
     items: [],
     batchEligibleIds: [] as string[],
@@ -75,16 +87,27 @@ Page({
   async onShow() {
     await load(this);
   },
+  async unlocked() {
+    await load(this);
+  },
+  onUnload() {
+    clearParentPin();
+  },
+  onHide() {
+    this.setData({ items: [], batchEligibleIds: [], pinRequired: false, loading: true });
+  },
   async approveBatch() {
     if (this.data.batching || this.data.selectionRequired || !this.data.selectedChildId) return;
     const ids = (this.data.batchEligibleIds as string[]) || [];
     if (!ids.length) return;
     const childId = String(this.data.selectedChildId);
     this.setData({ batching: true });
+    const generation = pinGeneration();
     let approved = 0;
     let failed = 0;
     try {
       for (const assignmentId of ids) {
+        if (generation !== pinGeneration()) return;
         try {
           await childCommand(childId, "FAMILY_REVIEW", {
             assignmentId,
@@ -92,7 +115,12 @@ Page({
             note: "一键确认完成",
           });
           approved += 1;
-        } catch {
+        } catch (error) {
+          if (isPinError(error)) {
+            clearParentPin();
+            this.setData({ pinRequired: true, items: [], batchEligibleIds: [] });
+            return;
+          }
           failed += 1;
         }
       }
@@ -119,7 +147,7 @@ Page({
       );
   },
   async selectChild(event: { currentTarget: { dataset: { id?: string } } }) {
-    if (this.data.loading || !event.currentTarget.dataset.id) return;
+    if (this.data.loading || this.data.batching || !event.currentTarget.dataset.id) return;
     this.setData({ loading: true });
     try {
       await selectChild(event.currentTarget.dataset.id);

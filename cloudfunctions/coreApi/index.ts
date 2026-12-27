@@ -1,3 +1,5 @@
+import { createWechatCurrentIdentity } from "../../src/infrastructure/wechat-current-identity.js";
+import { WeeklyReportService } from "../../src/application/weekly-report-service.js";
 import * as cloud from "wx-server-sdk";
 import { createCoreApi } from "../../src/application/core-api.js";
 import { MvpPolicy } from "../../src/application/mvp-policy.js";
@@ -26,6 +28,7 @@ const api = createCoreApi({
   clock: new SystemClock(),
   ids: new CryptoIdGenerator(),
   repository,
+  currentWechatIdentity: createWechatCurrentIdentity(process.env),
   aiTaskDraftEnabled: process.env.AI_TASK_DRAFT_ENABLED !== "false",
   aiTaskDraftGlobalDailyLimit: Number(process.env.AI_TASK_DRAFT_GLOBAL_DAILY_LIMIT ?? "100"),
   aiTaskDraftAccountDailyLimit: Number(process.env.AI_TASK_DRAFT_ACCOUNT_DAILY_LIMIT ?? "5"),
@@ -53,6 +56,12 @@ export const main = createCloudFunctionHandler(
   () => cloud.getWXContext(),
   (openId) => configuredPlatformOpenIds.has(openId),
   (appId) => configuredCallerAppIds.has(appId),
+  (time) =>
+    new WeeklyReportService({
+      repository,
+      clock: new SystemClock(),
+      ids: new CryptoIdGenerator(),
+    }).generatePreviousWeekSnapshots(time),
 );
 
 export { createCloudFunctionHandler } from "./handler.js";

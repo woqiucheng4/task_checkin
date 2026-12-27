@@ -6,6 +6,8 @@ import { COLLECTIONS } from "./collections.js";
 export { COLLECTIONS } from "./collections.js";
 
 export const APPEND_ONLY_COLLECTIONS = new Set<CollectionName>([
+  "parentPinOperations",
+  "parentPinAuthorizations",
   "aiInvocations",
   "auditLogs",
   "commandReceipts",
@@ -74,22 +76,28 @@ export class CloudBaseRepository implements Repository {
 class CloudBaseReadRepository {
   constructor(protected readonly database: CloudDatabase) {}
 
+  protected runOperation<T>(operation: () => Promise<T>): Promise<T> {
+    return operation();
+  }
+
   async read<K extends CollectionName>(
     collection: K,
     id: string,
   ): Promise<DomainSchema[K] | undefined> {
-    try {
-      const response = await this.database.collection(COLLECTIONS[collection]).doc(id).get();
-      const value = Array.isArray(response.data) ? response.data[0] : response.data;
-      return value === undefined || value === null
-        ? undefined
-        : fromCloudRecord<DomainSchema[K]>(value);
-    } catch (error) {
-      if (isNotFoundError(error)) {
-        return undefined;
+    return this.runOperation(async () => {
+      try {
+        const response = await this.database.collection(COLLECTIONS[collection]).doc(id).get();
+        const value = Array.isArray(response.data) ? response.data[0] : response.data;
+        return value === undefined || value === null
+          ? undefined
+          : fromCloudRecord<DomainSchema[K]>(value);
+      } catch (error) {
+        if (isNotFoundError(error)) {
+          return undefined;
+        }
+        throw translateCloudError(error);
       }
-      throw translateCloudError(error);
-    }
+    });
   }
 
   async query<K extends CollectionName>(
@@ -104,7 +112,9 @@ class CloudBaseReadRepository {
       const values: unknown[] = [];
       const pageSize = 100;
       for (let offset = 0; ; offset += pageSize) {
-        const response = await reference.skip(offset).limit(pageSize).get();
+        const response = await this.runOperation(() =>
+          reference.skip(offset).limit(pageSize).get(),
+        );
         const page = Array.isArray(response.data)
           ? response.data
           : response.data === undefined || response.data === null
@@ -126,14 +136,35 @@ class CloudBaseReadRepository {
 }
 
 class CloudBaseTransaction extends CloudBaseReadRepository implements Transaction {
+  private operationTail: Promise<void> = Promise.resolve();
+  private operationFailure: { readonly error: unknown } | undefined;
+
+  protected override runOperation<T>(operation: () => Promise<T>): Promise<T> {
+    // CloudBase rejects overlapping requests for one transaction with TransactionBusy.
+    // Keep this queue local to the transaction; ordinary reads remain concurrent.
+    const pending = this.operationTail.then(() => {
+      if (this.operationFailure) throw this.operationFailure.error;
+      return operation();
+    });
+    this.operationTail = pending.then(
+      () => undefined,
+      (error: unknown) => {
+        this.operationFailure = { error };
+      },
+    );
+    return pending;
+  }
+
   async insert<K extends CollectionName>(
     collection: K,
     record: DomainSchema[K],
   ): Promise<DomainSchema[K]> {
     try {
-      await this.database
-        .collection(COLLECTIONS[collection])
-        .add({ data: { ...toCloudData(record), _id: record.id } });
+      await this.runOperation(() =>
+        this.database
+          .collection(COLLECTIONS[collection])
+          .add({ data: { ...toCloudData(record), _id: record.id } }),
+      );
       return structuredClone(record);
     } catch (error) {
       throw translateCloudError(error);
@@ -158,10 +189,12 @@ class CloudBaseTransaction extends CloudBaseReadRepository implements Transactio
       throw new DomainError("INVALID_INPUT", "更新不能修改记录 id");
     }
     try {
-      await this.database
-        .collection(COLLECTIONS[collection])
-        .doc(id)
-        .set({ data: toCloudData(next) });
+      await this.runOperation(() =>
+        this.database
+          .collection(COLLECTIONS[collection])
+          .doc(id)
+          .set({ data: toCloudData(next) }),
+      );
       return structuredClone(next);
     } catch (error) {
       throw translateCloudError(error);
@@ -174,7 +207,9 @@ class CloudBaseTransaction extends CloudBaseReadRepository implements Transactio
       throw new DomainError("NOT_FOUND", `${collection} 中不存在记录 ${id}`);
     }
     try {
-      await this.database.collection(COLLECTIONS[collection]).doc(id).remove();
+      await this.runOperation(() =>
+        this.database.collection(COLLECTIONS[collection]).doc(id).remove(),
+      );
     } catch (error) {
       throw translateCloudError(error);
     }
@@ -231,15 +266,26 @@ function translateCloudError(error: unknown): DomainError {
   if (/duplicate|already.?exists/i.test(`${code} ${message}`)) {
     return new DomainError("ALREADY_EXISTS", "记录已存在");
   }
-  if (/transaction|conflict|write.?conflict/i.test(`${code} ${message}`)) {
+  if (
+    /\bconflict\b|DATABASE_TRANSACTION_CONFLICT|TransactionBusy|write.?conflict/i.test(
+      `${code} ${message}`,
+    )
+  ) {
     return new DomainError("CONFLICT", "数据库事务冲突，请重试");
+  }
+  if (/transaction/i.test(`${code} ${message}`)) {
+    return new DomainError("INTERNAL_ERROR", "数据库事务执行失败，请稍后重试");
+  }
+  if (/collection.*(not.?found|not.?exist)|collection.*不存在/i.test(`${code} ${message}`)) {
+    return new DomainError("INTERNAL_ERROR", "云端数据表尚未初始化，请联系管理员完成数据服务部署");
   }
   return new DomainError("INTERNAL_ERROR", "数据库操作失败");
 }
 
 function isNotFoundError(error: unknown): boolean {
   const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
-  return /not.?found|does not exist|document_get fail/i.test(text);
+  if (/collection|permission|denied|transaction|timeout/i.test(text)) return false;
+  return /not.?found|does not exist|document.*not.?exist/i.test(text);
 }
 
 function ensureStructuredClone(): void {

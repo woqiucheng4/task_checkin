@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "审核详情",
-  "usingComponents": { "t-icon": "/components/ui-icon/index" }
+  "usingComponents": {
+    "parent-pin": "/components/parent-pin/index",
+    "t-icon": "/components/ui-icon/index"
+  }
 }

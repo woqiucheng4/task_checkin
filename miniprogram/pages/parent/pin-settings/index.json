@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "家长 PIN",
+  "usingComponents": { "parent-pin": "/components/parent-pin/index" }
+}

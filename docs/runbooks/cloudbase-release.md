@@ -32,6 +32,13 @@
 
 在真实儿童图片上传前，owner 必须确认仅 `task-checkin/` 路径的私有读写策略：客户端不能直读业务集合；临时下载链接只由授权服务端流程签发；规则变更不影响同环境其他应用。路径前缀是资源范围约束，不是独立管理员安全边界；如需强隔离，使用独立环境和最小权限凭据。
 
+### 家长 PIN 与周报的增量发布
+
+1. 先按本次 manifest 核对并补齐 5 个集合，保持客户端禁止直读、直写。家长审核会读取 `task_checkin_parent_pin_credentials`，即使家长尚未设置 PIN，缺少此表也会阻断审核。授权和操作记录分别使用 `task_checkin_parent_pin_authorizations`、`task_checkin_parent_pin_operations`。
+2. 给 `task_checkin_weekly_reports` 和 `task_checkin_teacher_weekly_reports` 分别核对唯一索引 `child_week_unique`、`group_publisher_child_week_unique`。字段和顺序以 manifest 为准。
+3. 在原 `taskCheckinCoreApi` 服务端配置 `TASK_CHECKIN_PIN_CLIENT_APP_ID` 和 `TASK_CHECKIN_PIN_CLIENT_APP_SECRET`，用于修改、重置 PIN 时核验微信身份。先验收未设置 PIN 的审核流程，再用新版客户端设置 PIN。已启用 PIN 的账号在旧客户端无法提供审核凭证。验证切换孩子、退到后台后须重新验证，教师分组审核不受影响。
+4. 更新同一云函数时保留 `cleanupExpiredMedia`，新增 `weeklyReportSnapshot`，表达式为 `0 0 0 * * 1 *`。核对环境触发时间为上海时间周一零点。首次成功触发后检查上周快照、重复触发幂等和实际耗时，不自动补齐更早历史。确认教师只能看到本人发布的分组任务，撤销授权后不可再查看。
+
 ## 3. 受控人工验收（开发/预发）
 
 使用专门测试账号、合规的非真实儿童测试图片，并记录通过/失败和操作者，不记录密钥或图片内容：

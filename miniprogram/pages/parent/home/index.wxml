@@ -11,13 +11,23 @@
   <view wx:if="{{loading}}" class="page-subtitle">正在加载孩子的任务</view>
   <view wx:elif="{{selectionRequired}}" class="selection-state"><view>{{selectionMessage}}</view><button wx:if="{{!children.length}}" bindtap="openSelection">{{selectionAction}}</button></view>
   <block wx:else>
+  <button class="tree-brief" bindtap="openOrchard" aria-label="{{treeName}}，{{treeStage}}，{{current}} / {{target}} 阳光，查看果园">
+    <image class="tree-art {{treeImage ? 'tree-art--growing' : ''}}" src="/assets/orchard/parent-growth-hero-seed-v4.webp" mode="aspectFill" aria-hidden="true" />
+    <image wx:if="{{treeImage}}" class="tree-foreground" src="{{treeImage}}" mode="aspectFit" aria-hidden="true" />
+    <view class="tree-info">
+      <view class="tree-stage">{{treeStage}} · 成长果园</view>
+      <view class="tree-title">{{treeName}}</view>
+      <view class="tree-sun">{{current}} / {{target}} 阳光</view>
+      <view class="tree-track"><view class="tree-fill" style="width: {{progressPercent}}%;"></view></view>
+      <view class="tree-link">查看{{selectedName}}的果园 ›</view>
+    </view>
+  </button>
   <view class="summary">
     <view><view class="summary__value">{{tasks.length}}</view><view class="summary__label">今日任务</view></view>
     <view><view class="summary__value summary__value--red">{{pendingReviews}}</view><view class="summary__label">待你确认</view></view>
     <view><view class="summary__value">{{current}}</view><view class="summary__label">果树阳光</view></view>
     <button bindtap="openReview">去审核</button>
   </view>
-  <button class="tree-brief" bindtap="openOrchard"><image src="/assets/orchard/apple-seedling.webp" mode="aspectFit" /><view><view class="tree-brief__title">{{treeName}}</view><view class="tree-brief__note">{{current}} / {{target}} 阳光 · 查看{{selectedName}}的果园</view></view></button>
   <button class="text-link" bindtap="openGroups">为{{selectedName}}管理分组</button>
   <view wx:if="{{!tasks.length && recommendedPack}}" class="pack-card">
     <view class="pack-card__title">快速开始：{{recommendedPack.label}}</view>

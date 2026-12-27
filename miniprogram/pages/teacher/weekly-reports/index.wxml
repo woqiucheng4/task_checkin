@@ -1,0 +1,17 @@
+<view class="weekly-page">
+  <button class="text-link" bindtap="back">返回</button>
+  <view class="page-title">小组周报</view>
+  <view class="page-subtitle">仅统计本人发布的分组任务</view>
+  <scroll-view wx:if="{{groups.length}}" class="groups" scroll-x>
+    <button wx:for="{{groups}}" wx:key="id" class="group {{item.id === groupId ? 'group--selected' : ''}}" data-id="{{item.id}}" bindtap="chooseGroup">{{item.name}}</button>
+  </scroll-view>
+  <view wx:if="{{error}}" class="weekly-card"><view>{{error}}</view><button class="text-link" bindtap="retry">重试</button></view>
+  <view wx:if="{{empty}}" class="weekly-card">暂无周一快照。本周结束后，系统会在周一生成本人分组任务统计。</view>
+  <button wx:for="{{reports}}" wx:key="id" class="weekly-card weekly-item" data-child="{{item.childId}}" data-week="{{item.weekStart}}" bindtap="openReport">
+    <view class="weekly-title">{{item.childLabel}} · {{item.weekStart}} 至 {{item.weekEnd}}</view>
+    <view>已完成 {{item.counts.completed}} / {{item.counts.total}} 项</view>
+    <view class="page-subtitle">待完成或审核 {{item.counts.pending}} 项 · 未完成 {{item.counts.notCompleted}} 项</view>
+  </button>
+  <view wx:if="{{loading}}" class="page-subtitle">正在加载小组周报</view>
+  <button wx:if="{{hasMore}}" class="text-link" loading="{{loading}}" disabled="{{loading}}" bindtap="loadMore">查看更早的周报</button>
+</view>

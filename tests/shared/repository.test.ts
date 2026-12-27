@@ -78,6 +78,11 @@ describe("collection manifest", () => {
   it("contains every approved and workflow-required collection", () => {
     expect(Object.keys(COLLECTIONS).sort()).toEqual(
       [
+        "weeklyReports",
+        "teacherWeeklyReports",
+        "parentPinCredentials",
+        "parentPinAuthorizations",
+        "parentPinOperations",
         "accounts",
         "aiInvocations",
         "auditLogs",

@@ -21,7 +21,13 @@
     "pages/teacher/reviews/index",
     "pages/teacher/review-detail/index",
     "pages/teacher/members/index",
-    "pages/teacher/profile/index"
+    "pages/teacher/profile/index",
+    "pages/parent/weekly-reports/index",
+    "pages/parent/weekly-detail/index",
+    "pages/teacher/weekly-reports/index",
+    "pages/teacher/weekly-detail/index",
+    "pages/parent/pin-settings/index",
+    "pages/parent/children/index"
   ],
   "window": {
     "backgroundColor": "#FAF7EE",

@@ -1,0 +1,11 @@
+<view class="weekly-page">
+  <button class="text-link" bindtap="back">返回</button>
+  <view class="page-title">分组任务周报</view>
+  <view class="page-subtitle">仅显示本人发布任务的统计</view>
+  <view wx:if="{{loading}}" class="page-subtitle">正在加载周报</view>
+  <view wx:elif="{{error}}" class="weekly-card"><view>{{error}}</view><button class="text-link" bindtap="retry">重试</button></view>
+  <block wx:elif="{{report}}">
+    <view class="weekly-card"><view class="weekly-title">{{report.childLabel}}</view><view>{{report.weekStart}} 至 {{report.weekEnd}}</view></view>
+    <view class="weekly-card"><view class="page-title">本人分组任务</view><view>共 {{report.counts.total}} 项 · 已完成 {{report.counts.completed}} 项</view><view>待完成或审核 {{report.counts.pending}} 项 · 未完成 {{report.counts.notCompleted}} 项 · 已取消 {{report.counts.cancelled}} 项</view></view>
+  </block>
+</view>

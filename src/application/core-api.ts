@@ -1,4 +1,10 @@
 import { CommercialService } from "./commercial-service.js";
+import {
+  ParentPinService,
+  PARENT_PIN_ACTIONS,
+  type ParentPinAction,
+  type CurrentWechatIdentity,
+} from "./parent-pin-service.js";
 import { authorizedReceipt } from "./authorized-receipt.js";
 import { GovernanceService } from "./governance-service.js";
 import { GroupOrchardService } from "./group-orchard-service.js";
@@ -20,11 +26,18 @@ import {
 } from "./teacher-activation-service.js";
 import { ViewModelService } from "./view-models.js";
 import { WishService } from "./wish-service.js";
+import { WeeklyReportService } from "./weekly-report-service.js";
 import type { ActorContext, CommandReceipt } from "../domain/model.js";
 import { DomainError } from "../shared/errors.js";
 import { commandFailure, commandSuccess, type CommandResult } from "../shared/result.js";
 
 export const CORE_ACTIONS = [
+  "GET_WEEKLY_REPORTS",
+  "GET_WEEKLY_REPORT",
+  "GET_TEACHER_WEEKLY_REPORTS",
+  "GET_TEACHER_WEEKLY_REPORT",
+  ...PARENT_PIN_ACTIONS,
+  "GET_PARENT_REVIEW_DETAIL",
   ...TEACHER_ACTIVATION_ACTIONS,
   "BOOTSTRAP_ACCOUNT",
   "UPDATE_ACCOUNT_PROFILE",
@@ -43,6 +56,7 @@ export const CORE_ACTIONS = [
   "GET_PLATFORM_DASHBOARD",
   "GET_PROVIDER_DASHBOARD",
   "CREATE_FAMILY",
+  "UPDATE_CHILD",
   "ADD_CHILD",
   "CREATE_ORGANIZATION",
   "CREATE_GROUP",
@@ -116,6 +130,12 @@ export type CoreAction = (typeof CORE_ACTIONS)[number];
 
 const ACTION_SET = new Set<string>(CORE_ACTIONS);
 export const CORE_READ_ACTIONS = [
+  "GET_WEEKLY_REPORTS",
+  "GET_WEEKLY_REPORT",
+  "GET_TEACHER_WEEKLY_REPORTS",
+  "GET_TEACHER_WEEKLY_REPORT",
+  "GET_PARENT_PIN_STATUS",
+  "GET_PARENT_REVIEW_DETAIL",
   "GET_GROUP_TASK_TEMPLATES",
   "CHECK_ENTITLEMENT",
   "GET_GROUP_SUBMISSIONS",
@@ -147,6 +167,7 @@ export const CORE_READ_ACTIONS = [
 const READ_ACTIONS = new Set<CoreAction>(CORE_READ_ACTIONS);
 
 export interface CoreAuthContext {
+  readonly callerAppId?: string;
   readonly openId: string;
   readonly isPlatformOperator?: boolean;
 }
@@ -169,6 +190,7 @@ export interface CoreCommand {
 }
 
 export interface CoreApiDependencies extends ApplicationDependencies {
+  readonly currentWechatIdentity?: CurrentWechatIdentity;
   readonly mediaStorage?: MediaStorage;
   /** Defaults to enabled; the runtime maps AI_TASK_DRAFT_ENABLED into this switch. */
   readonly aiTaskDraftEnabled?: boolean;
@@ -190,6 +212,15 @@ export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
       try {
         const command = parseCommand(rawCommand);
         const isWrite = !READ_ACTIONS.has(command.action);
+        if (
+          isWrite &&
+          !(PARENT_PIN_ACTIONS as readonly string[]).includes(command.action) &&
+          command.action !== "FAMILY_REVIEW" &&
+          ["pin", "oldPin", "recoveryCode", "pinToken", "loginCode"].some(
+            (field) => field in command.payload,
+          )
+        )
+          throw new DomainError("INVALID_COMMAND", "验证信息只能用于家长 PIN 专用接口");
         if (isWrite) {
           requireRequestId(command.requestId);
         }
@@ -220,6 +251,41 @@ export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
 
         const actor = await resolveActor(dependencies, account.id, command.actor, authContext);
         mvpPolicy.assertAllowed(command.action, actor);
+        const pin = new ParentPinService(dependencies, dependencies.currentWechatIdentity);
+        if ((PARENT_PIN_ACTIONS as readonly string[]).includes(command.action)) {
+          return commandSuccess(
+            await pin.execute(
+              actor,
+              command.action as ParentPinAction,
+              command.payload,
+              command.requestId,
+              authContext.callerAppId,
+            ),
+          );
+        }
+        if (
+          command.action === "FAMILY_REVIEW" ||
+          command.action === "GET_PARENT_REVIEW_DETAIL" ||
+          (command.action === "GET_REVIEW_QUEUE" && command.payload.kind === "FAMILY")
+        ) {
+          return commandSuccess(
+            await pin.authorize(
+              actor,
+              command.payload.childId,
+              command.payload.pinToken,
+              async (repository) => {
+                // Business scope checks and replay run inside the PIN transaction.
+                return dispatch(
+                  createServices({ ...dependencies, repository }),
+                  command.action,
+                  actor,
+                  command.payload,
+                  command.requestId,
+                );
+              },
+            ),
+          );
+        }
         // Only these services opt out of guarded transactional receipts: they own
         // authorization-before-replay, external IO, or lifecycle retry semantics.
         // Every other write (including future actions) defaults to authorizedReceipt.
@@ -282,6 +348,7 @@ export function createCoreApi(dependencies: CoreApiDependencies): CoreApi {
 }
 
 interface Services {
+  readonly weeklyReports: WeeklyReportService;
   readonly teacherActivations: TeacherActivationService;
   readonly commercial: CommercialService;
   readonly governance: GovernanceService;
@@ -301,6 +368,7 @@ interface Services {
 function createServices(dependencies: CoreApiDependencies): Services {
   const sunlight = new SunlightService(dependencies);
   return {
+    weeklyReports: new WeeklyReportService(dependencies),
     teacherActivations: new TeacherActivationService(dependencies),
     commercial: new CommercialService(dependencies),
     governance: new GovernanceService(dependencies),
@@ -406,6 +474,31 @@ async function dispatch(
 ): Promise<unknown> {
   const input = { ...payload, ...(requestId === undefined ? {} : { requestId }) };
   switch (action) {
+    case "GET_WEEKLY_REPORTS":
+      return services.weeklyReports.list(
+        actor,
+        requireString(payload.childId),
+        payload.beforeWeek === undefined ? undefined : requireString(payload.beforeWeek),
+      );
+    case "GET_WEEKLY_REPORT":
+      return services.weeklyReports.detail(
+        actor,
+        requireString(payload.childId),
+        requireString(payload.weekStart),
+      );
+    case "GET_TEACHER_WEEKLY_REPORTS":
+      return services.weeklyReports.listTeacherSnapshots(
+        actor,
+        requireString(payload.groupId),
+        payload.beforeWeek === undefined ? undefined : requireString(payload.beforeWeek),
+      );
+    case "GET_TEACHER_WEEKLY_REPORT":
+      return services.weeklyReports.teacherSnapshot(
+        actor,
+        requireString(payload.groupId),
+        requireString(payload.childId),
+        requireString(payload.weekStart),
+      );
     case "ISSUE_TEACHER_ACTIVATION":
       return services.teacherActivations.issue(actor, castInput(input));
     case "REVOKE_TEACHER_ACTIVATION":
@@ -458,6 +551,14 @@ async function dispatch(
       return services.presentation.providerDashboard(actor);
     case "CREATE_FAMILY":
       return services.identity.createFamily(actor, castInput(input));
+    case "GET_PARENT_PIN_STATUS":
+    case "SET_PARENT_PIN":
+    case "VERIFY_PARENT_PIN":
+    case "CHANGE_PARENT_PIN":
+    case "RESET_PARENT_PIN":
+      throw new DomainError("INVALID_COMMAND", "请使用 PIN 专用接口");
+    case "UPDATE_CHILD":
+      return services.identity.updateChild(actor, castInput(input));
     case "ADD_CHILD":
       return services.identity.addChild(actor, castInput(input));
     case "CREATE_ORGANIZATION":
@@ -567,6 +668,7 @@ async function dispatch(
       return requireMedia(services).createUploadIntent(actor, castInput(input));
     case "UPLOAD_MEDIA_CONTENT":
       return requireMedia(services).uploadContent(actor, castInput(input));
+    case "GET_PARENT_REVIEW_DETAIL":
     case "GET_ASSIGNMENT_DETAIL":
       return services.submissions.detail(
         actor,

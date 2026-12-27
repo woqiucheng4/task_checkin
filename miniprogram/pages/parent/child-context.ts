@@ -1,3 +1,5 @@
+import { parentPinToken, pinGeneration } from "../../services/parent-pin-session.js";
+import { commandError } from "../../services/command-error.js";
 import type { CoreAction } from "../../../src/application/core-api.js";
 import type { SubmissionService } from "../../../src/application/submission-service.js";
 import { AccountChildApiClient } from "../../services/core-api.js";
@@ -24,10 +26,11 @@ export function childSelection(view: ParentDashboardPageData) {
 }
 
 /** Freeze child scope for a page/operation; a changed selection must not retarget a resource. */
-export function clientForChild(childId: string) {
+export function clientForChild(childId: string, isCurrent?: () => boolean) {
   return {
     async execute(action: CoreAction, payload: Readonly<Record<string, unknown>>) {
       await requireCurrentChild(childId);
+      if (isCurrent && !isCurrent()) throw new Error("页面已离开，请重新进入");
       return accountClient.execute(action, childId, payload);
     },
   };
@@ -37,9 +40,20 @@ export async function childCommand<T>(
   childId: string,
   action: CoreAction,
   payload: Readonly<Record<string, unknown>> = {},
+  isCurrent?: () => boolean,
 ): Promise<T> {
-  const result = await clientForChild(childId).execute(action, payload);
-  if (!result.ok) throw new Error(result.error.message);
+  const generation = pinGeneration();
+  const token =
+    action === "GET_PARENT_REVIEW_DETAIL" ||
+    action === "FAMILY_REVIEW" ||
+    (action === "GET_REVIEW_QUEUE" && payload.kind === "FAMILY")
+      ? parentPinToken(childId)
+      : "";
+  const result = await clientForChild(
+    childId,
+    token ? () => generation === pinGeneration() && !!parentPinToken(childId) : isCurrent,
+  ).execute(action, token ? { ...payload, pinToken: token } : payload);
+  if (!result.ok) throw commandError(result.error);
   return result.data as T;
 }
 
@@ -88,6 +102,7 @@ export function taskPath(page: MiniPageInstance, assignmentId: string, submit = 
 export async function loadAssignment(
   page: MiniPageInstance,
   query: { id?: string; childId?: string },
+  action: "GET_ASSIGNMENT_DETAIL" | "GET_PARENT_REVIEW_DETAIL" = "GET_ASSIGNMENT_DETAIL",
 ) {
   const view = await dashboard();
   page.setData(childSelection(view));
@@ -97,7 +112,7 @@ export async function loadAssignment(
     throw new Error("孩子已切换，请返回首页重新选择任务");
   const item = await childCommand<Awaited<ReturnType<SubmissionService["detail"]>>>(
     view.selectedChild.id,
-    "GET_ASSIGNMENT_DETAIL",
+    action,
     { assignmentId: query.id },
   );
   await requireCurrentChild(view.selectedChild.id);

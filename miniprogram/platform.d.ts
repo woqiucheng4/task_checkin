@@ -1,4 +1,5 @@
 declare const App: (options: {
+  readonly onHide?: () => void;
   readonly onLaunch?: () => void;
   readonly onPageNotFound?: (query: { readonly path: string }) => void;
 }) => void;
@@ -11,6 +12,7 @@ declare const Page: (
   options: ThisType<MiniPageInstance> & Readonly<Record<string, unknown>>,
 ) => void;
 interface MiniComponentInstance {
+  readonly data: Readonly<Record<string, unknown>>;
   readonly properties: Readonly<Record<string, unknown>>;
   triggerEvent(name: string, detail?: unknown): void;
   setData(data: object): void;
@@ -35,6 +37,11 @@ interface MiniCloud {
   init(): Promise<void>;
 }
 declare const wx: {
+  login(input: {
+    readonly success: (result: { readonly code: string }) => void;
+    readonly fail: () => void;
+  }): void;
+
   getUserProfile(input: {
     readonly desc: string;
   }): Promise<{ readonly userInfo: { readonly avatarUrl?: string; readonly nickName?: string } }>;

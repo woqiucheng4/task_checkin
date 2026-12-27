@@ -1,6 +1,11 @@
 import { buildGrowthSummary } from "../../../presentation/growth-calendar.js";
 import { recommendHabitPack } from "../../../presentation/habit-packs.js";
-import { buildNavigation, buildParentTaskRow } from "../../../presentation/page-models.js";
+import {
+  buildNavigation,
+  buildParentTaskRow,
+  buildTreeHero,
+  treeAsset,
+} from "../../../presentation/page-models.js";
 import { navigate } from "../../../services/page-runtime.js";
 import {
   accountShell,
@@ -30,9 +35,11 @@ async function load(page: MiniPageInstance) {
     current: 0,
   });
   try {
-    const view = await dashboard();
+    const view = await dashboard("home");
     const currentDate = today();
     const selection = childSelection(view);
+    const tree = view.currentTree;
+    const hero = tree && buildTreeHero(tree);
     const pack = recommendHabitPack(view.selectedChild?.grade);
     const growth = buildGrowthSummary(view.today.items, currentDate);
     page.setData({
@@ -41,6 +48,9 @@ async function load(page: MiniPageInstance) {
       pendingReviews: view.today.pendingReviewCount,
       current: view.currentTree?.progress || 0,
       target: view.currentTree?.threshold || 30,
+      treeStage: hero?.stageLabel || "还未种树",
+      treeImage: tree ? treeAsset(tree.status, tree.stage, undefined, tree.fruitName) : "",
+      progressPercent: hero?.progressPercent || 0,
       treeName: view.currentTree?.name || "还没有种树",
       date: currentDate,
       recommendedPack: pack,

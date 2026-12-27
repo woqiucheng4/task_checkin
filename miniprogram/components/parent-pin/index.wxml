@@ -1,0 +1,23 @@
+<view class="pin-card">
+  <view class="pin-title"><t-icon name="shield" size="40rpx" /> 家长验证</view>
+  <view wx:if="{{loading}}" class="note">正在检查家长 PIN</view>
+  <view wx:elif="{{recoveryCode}}">
+    <view class="note">请先保存恢复码。本次仅展示一次，忘记 PIN 时需要它。修改或重置后旧恢复码失效。</view>
+    <text class="recovery" selectable>{{recoveryCode}}</text>
+    <button class="primary" bindtap="savedRecovery">我已安全保存恢复码</button>
+  </view>
+  <block wx:else>
+    <view class="note">{{mode === 'SET' ? '首次进入，请设置 6 位数字 PIN，并保存恢复码。' : mode === 'VERIFY' ? '输入家长 PIN，查看并验收当前孩子的任务。' : mode === 'CHANGE' ? '输入原 PIN 和新 PIN，同时确认当前微信账号；将生成新的恢复码。' : '输入已保存的恢复码和新 PIN，同时确认当前微信账号。'}}</view>
+    <view wx:if="{{mode === 'CHANGE' || mode === 'RESET'}}" class="note">微信确认只核对当前登录账号，不能核验操作者是否为真实家长。请勿向孩子透露 PIN 或恢复码。</view>
+    <input wx:if="{{mode === 'CHANGE'}}" class="input" type="number" password maxlength="6" placeholder="原 PIN" value="{{oldPin}}" data-field="oldPin" bindinput="edit" disabled="{{working}}" />
+    <input wx:if="{{mode === 'RESET'}}" class="input" password maxlength="48" placeholder="恢复码" value="{{recoveryInput}}" data-field="recoveryInput" bindinput="edit" disabled="{{working}}" />
+    <input wx:if="{{mode}}" class="input" type="number" password maxlength="6" placeholder="{{mode === 'VERIFY' ? '6 位数字 PIN' : '新的 6 位数字 PIN'}}" value="{{pin}}" data-field="pin" bindinput="edit" disabled="{{working}}" />
+    <input wx:if="{{mode && mode !== 'VERIFY'}}" class="input" type="number" password maxlength="6" placeholder="再次输入新 PIN" value="{{confirmPin}}" data-field="confirmPin" bindinput="edit" disabled="{{working}}" />
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <button wx:if="{{mode}}" class="primary" loading="{{working}}" disabled="{{working}}" bindtap="submit">{{mode === 'CHANGE' ? '确认当前微信账号并修改' : mode === 'RESET' ? '确认当前微信账号并重置' : mode === 'SET' ? '设置 PIN' : '验证 PIN'}}</button>
+    <button wx:else class="secondary" bindtap="retry">重新加载</button>
+    <button wx:if="{{mode === 'VERIFY' || mode === 'CHANGE'}}" class="secondary" data-mode="RESET" bindtap="changeMode" disabled="{{working}}">忘记 PIN，用恢复码重置</button>
+    <button wx:if="{{mode === 'RESET'}}" class="secondary" data-mode="{{settings ? 'CHANGE' : 'VERIFY'}}" bindtap="changeMode" disabled="{{working}}">返回{{settings ? '修改' : '验证'}} PIN</button>
+    <view wx:if="{{mode === 'VERIFY'}}" class="note">若首次设置后恢复码未保存，可在“我的 → 家长 PIN”中凭原 PIN 和当前微信确认重新生成。</view>
+  </block>
+</view>

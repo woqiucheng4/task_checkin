@@ -1,5 +1,6 @@
+import { loadParentTabData } from "../../../services/parent-tab-data-cache.js";
 import type { OrchardView } from "../../../../src/application/orchard-service.js";
-import { buildNavigation } from "../../../presentation/page-models.js";
+import { buildNavigation, treeAsset } from "../../../presentation/page-models.js";
 import { dashboard, showError } from "../../../services/session-runtime.js";
 import {
   childCommand,
@@ -8,38 +9,6 @@ import {
   openSelection,
   requireCurrentChild,
 } from "../child-context.js";
-
-const APPLE_STAGE_ASSETS: Readonly<Record<string, string>> = {
-  种子: "/assets/orchard/apple-seed.webp",
-  破土: "/assets/orchard/apple-sprout.webp",
-  嫩芽: "/assets/orchard/apple-seedling.webp",
-  树干: "/assets/orchard/apple-trunk.webp",
-  长叶: "/assets/orchard/apple-leaves.webp",
-  花苞: "/assets/orchard/apple-bud.webp",
-  开花: "/assets/orchard/apple-blossom.webp",
-  小果: "/assets/orchard/apple-fruit-small.webp",
-  果实变大: "/assets/orchard/apple-fruit-growing.webp",
-  成熟采摘: "/assets/orchard/apple-mature.webp",
-};
-
-function treeAsset(
-  status: string | undefined,
-  stage: string | undefined,
-  catalogId?: string,
-  treeName?: string,
-): string {
-  if (status === "MATURE") {
-    const id = String(catalogId || "");
-    if (id.includes("pear") || String(treeName || "").includes("梨")) {
-      return "/assets/orchard/pear-mature.webp";
-    }
-    if (id.includes("orange") || String(treeName || "").includes("橙")) {
-      return "/assets/orchard/orange-mature.webp";
-    }
-    return "/assets/orchard/apple-mature.webp";
-  }
-  return APPLE_STAGE_ASSETS[stage || ""] || "/assets/orchard/apple-seed.webp";
-}
 
 async function load(page: MiniPageInstance) {
   page.setData({
@@ -50,15 +19,18 @@ async function load(page: MiniPageInstance) {
     error: "",
     current: 0,
     growthCards: [],
+    rewardActivities: [],
     fruits: [],
     treeId: "",
     mature: false,
   });
   try {
-    const home = await dashboard();
+    const home = await dashboard("orchard");
     page.setData(childSelection(home));
     if (home.selectionRequired) return;
-    const orchard = await childCommand<OrchardView>(home.selectedChild.id, "GET_CHILD_ORCHARD");
+    const orchard = await loadParentTabData(home.selectedChild.id, "orchard", () =>
+      childCommand<OrchardView>(home.selectedChild.id, "GET_CHILD_ORCHARD"),
+    );
     await requireCurrentChild(home.selectedChild.id);
     const current = orchard.currentTree?.progress || 0;
     const target =
@@ -84,7 +56,22 @@ async function load(page: MiniPageInstance) {
         ...card,
         date: card.harvestedAt.slice(0, 10),
       })),
-      fruits: orchard.fruits,
+      rewardActivities: (orchard.rewardActivities ?? []).map((item) => ({
+        ...item,
+        date: new Date(Date.parse(item.occurredAt) + 8 * 3600000).toISOString().slice(5, 10),
+      })),
+      fruits: orchard.fruits.map((fruit) => ({
+        ...fruit,
+        name:
+          fruit.catalogId === "ordinary-pear"
+            ? "青梨"
+            : fruit.catalogId === "rare-orange"
+              ? "星光橙"
+              : fruit.catalogId === "starter-apple"
+                ? "苹果"
+                : "果实",
+        available: Math.max(0, fruit.quantity - fruit.reservedQuantity),
+      })),
       asset: treeAsset(
         orchard.currentTree?.status,
         orchard.currentTree?.stage || home.currentTree?.stage,
@@ -129,6 +116,7 @@ Page({
     },
     lifetimeSunlight: 0,
     growthCards: [],
+    rewardActivities: [],
     fruits: [],
     catalogs: [
       { id: "starter-apple", name: "苹果树" },

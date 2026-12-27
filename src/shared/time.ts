@@ -2,6 +2,28 @@ import { DomainError } from "./errors.js";
 
 export const SHANGHAI_TIME_ZONE = "Asia/Shanghai";
 
+export function addCalendarDays(date: string, days: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new DomainError("INVALID_INPUT", "日期格式无效");
+  const instant = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(instant.valueOf()) || instant.toISOString().slice(0, 10) !== date)
+    throw new DomainError("INVALID_INPUT", "日期不存在");
+  instant.setUTCDate(instant.getUTCDate() + days);
+  return instant.toISOString().slice(0, 10);
+}
+
+/** Half-open Shanghai Monday midnight to next Monday midnight. */
+export function shanghaiWeek(date: string) {
+  const valid = addCalendarDays(date, 0);
+  const day = new Date(`${valid}T00:00:00Z`).getUTCDay();
+  const weekStart = addCalendarDays(valid, -((day + 6) % 7));
+  return {
+    weekStart,
+    weekEnd: addCalendarDays(weekStart, 6),
+    startsAt: new Date(`${weekStart}T00:00:00+08:00`).toISOString(),
+    endsAt: new Date(`${addCalendarDays(weekStart, 7)}T00:00:00+08:00`).toISOString(),
+  };
+}
+
 export interface Clock {
   now(): string;
 }

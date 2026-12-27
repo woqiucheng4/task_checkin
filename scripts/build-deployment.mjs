@@ -47,6 +47,7 @@ await writeFile(
     {
       permissions: { openapi: [] },
       triggers: [
+        { name: "weeklyReportSnapshot", type: "timer", config: "0 0 0 * * 1 *" },
         {
           name: "cleanupExpiredMedia",
           type: "timer",
@@ -127,6 +128,10 @@ const manifest = {
       "AI_TASK_DRAFT_ENABLED",
       "AI_TASK_DRAFT_GLOBAL_DAILY_LIMIT",
       "AI_TASK_DRAFT_ACCOUNT_DAILY_LIMIT",
+    ],
+    requiredForParentPinRecovery: [
+      "TASK_CHECKIN_PIN_CLIENT_APP_ID",
+      "TASK_CHECKIN_PIN_CLIENT_APP_SECRET",
     ],
     requiredSecrets: ["TEACHER_ACTIVATION_PEPPER"],
     requiredForPrivateAiImageReads: ["TASK_CHECKIN_CLOUD_FILE_AUTHORITIES"],

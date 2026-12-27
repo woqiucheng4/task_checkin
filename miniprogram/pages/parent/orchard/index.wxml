@@ -7,6 +7,16 @@
     <view wx:if="{{!treeId}}" class="page-section"><view>为{{selectedName}}选择果树</view><button wx:for="{{catalogs}}" wx:key="id" data-catalog-id="{{item.id}}" loading="{{working}}" disabled="{{working}}" bindtap="startNext">种下{{item.name}}</button></view>
     <view class="growth-card"><image src="/assets/orchard/scene-watering.webp" mode="aspectFit" /><view><view>累计成长阳光</view><text>{{lifetimeSunlight}} 阳光</text></view></view>
     <view class="page-section"><view class="page-section__heading"><view><view class="page-title">收获记录</view><view class="page-subtitle">每次采摘的成长纪念</view></view></view><view wx:if="{{!growthCards.length}}" class="page-subtitle">还没有采摘记录，和孩子一起培育第一棵树吧。</view><view wx:for="{{growthCards}}" wx:key="id" class="record"><text>{{item.date}}</text><view><view>{{item.title}}</view><text>已采摘</text></view></view></view>
+    <view class="page-section">
+      <view class="page-title">阳光足迹</view>
+      <view class="page-subtitle">{{rewardActivities.length ? '最近 10 笔阳光记录' : '获得阳光后，成长记录会出现在这里'}}</view>
+      <view wx:for="{{rewardActivities}}" wx:key="id" class="record"><text>{{item.date}}</text><view>{{item.title}}</view><text>{{item.amount > 0 ? '+' : ''}}{{item.amount}}</text></view>
+    </view>
+    <view class="page-section">
+      <view class="page-title">果实收藏</view>
+      <view wx:if="{{!fruits.length}}" class="page-subtitle">成熟采摘后，果实会收进这里</view>
+      <view wx:for="{{fruits}}" wx:key="id" class="record"><text>{{item.name}}</text><view>共 {{item.quantity}} 枚 · 可用 {{item.available}} 枚</view></view>
+    </view>
     <view wx:if="{{memorialCard}}" class="memorial-mask">
       <view class="memorial-card">
         <view class="memorial-card__eyebrow">成长果园 · 采摘纪念卡</view>

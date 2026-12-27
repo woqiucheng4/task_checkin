@@ -1,3 +1,4 @@
+import { pendingChildRequest, finishChildRequest } from "../../../services/add-child-intent.js";
 import { buildNavigation } from "../../../presentation/page-models.js";
 import { navigate, replace } from "../../../services/page-runtime.js";
 import {
@@ -9,14 +10,6 @@ import {
 import { requestParentSubscription } from "../../../services/subscription.js";
 import { uploadAccountAvatar } from "../../../services/upload-account-avatar.js";
 import type { PresentationService } from "../../../../src/application/presentation-service.js";
-
-const PENDING_ADD_CHILD_KEY = "task_checkin_pending_add_child_v1";
-
-type PendingAddChild = {
-  readonly familyId: string;
-  readonly nickname: string;
-  readonly requestId: string;
-};
 
 Page({
   data: {
@@ -79,6 +72,15 @@ Page({
       this.setData({ loading: false });
     }
   },
+  openChildren() {
+    navigate("/pages/parent/children/index");
+  },
+  openWeekly() {
+    navigate("/pages/parent/weekly-reports/index");
+  },
+  openPin() {
+    navigate("/pages/parent/pin-settings/index");
+  },
   editChildNickname(event: { detail: { value: string } }) {
     this.setData({ childNickname: event.detail.value });
   },
@@ -118,18 +120,7 @@ Page({
     this.setData({ addingChild: true, childNotice: "" });
     try {
       if (!this.data.createdChildId) {
-        const pending = readPendingAddChild();
-        if (pending && (pending.familyId !== this.data.familyId || pending.nickname !== nickname)) {
-          throw new Error("上次添加孩子请求尚未确认，请使用原昵称重试");
-        }
-        const requestId = pending?.requestId || createRequestId();
-        if (!pending) {
-          wx.setStorageSync(PENDING_ADD_CHILD_KEY, {
-            familyId: String(this.data.familyId),
-            nickname,
-            requestId,
-          } satisfies PendingAddChild);
-        }
+        const requestId = pendingChildRequest(String(this.data.familyId), nickname);
         const child = await command<{ id: string }>(
           "ADD_CHILD",
           {
@@ -142,7 +133,7 @@ Page({
         this.setData({ createdChildId: child.id, childNickname: "" });
       }
       await accountShell(true);
-      wx.setStorageSync(PENDING_ADD_CHILD_KEY, {});
+      finishChildRequest();
       this.setData({ createdChildId: "" });
       replace("/pages/parent/home/index");
     } catch (error) {
@@ -222,22 +213,3 @@ Page({
     }
   },
 });
-
-function readPendingAddChild(): PendingAddChild | undefined {
-  const value = wx.getStorageSync(PENDING_ADD_CHILD_KEY) as Partial<PendingAddChild> | undefined;
-  if (
-    typeof value?.familyId !== "string" ||
-    typeof value.nickname !== "string" ||
-    typeof value.requestId !== "string" ||
-    !value.familyId ||
-    !value.nickname ||
-    !value.requestId
-  ) {
-    return undefined;
-  }
-  return value as PendingAddChild;
-}
-
-function createRequestId(): string {
-  return globalThis.crypto?.randomUUID?.() || `add-child-${Date.now()}-${Math.random()}`;
-}

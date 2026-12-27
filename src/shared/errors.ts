@@ -1,4 +1,10 @@
 export type DomainErrorCode =
+  | "PIN_REQUIRED"
+  | "PIN_EXPIRED"
+  | "PIN_INVALID"
+  | "PIN_LOCKED"
+  | "PIN_RETRY_REQUIRED"
+  | "IDENTITY_NOT_CONFIGURED"
   | "ALREADY_EXISTS"
   | "CONFLICT"
   | "FORBIDDEN"

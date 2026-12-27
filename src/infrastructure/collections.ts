@@ -1,6 +1,11 @@
 import type { CollectionName } from "../domain/model.js";
 
 export const COLLECTIONS = {
+  weeklyReports: "task_checkin_weekly_reports",
+  teacherWeeklyReports: "task_checkin_teacher_weekly_reports",
+  parentPinCredentials: "task_checkin_parent_pin_credentials",
+  parentPinAuthorizations: "task_checkin_parent_pin_authorizations",
+  parentPinOperations: "task_checkin_parent_pin_operations",
   aiInvocations: "task_checkin_ai_invocations",
   teacherActivationCodes: "task_checkin_teacher_activation_codes",
   accounts: "task_checkin_accounts",
@@ -54,6 +59,26 @@ export interface CloudBaseIndexDefinition {
 }
 
 export const CLOUDBASE_INDEXES: readonly CloudBaseIndexDefinition[] = [
+  {
+    collection: "teacherWeeklyReports",
+    name: "group_publisher_child_week_unique",
+    fields: [
+      { field: "groupId", direction: "asc" },
+      { field: "publisherAccountId", direction: "asc" },
+      { field: "childId", direction: "asc" },
+      { field: "weekStart", direction: "desc" },
+    ],
+    unique: true,
+  },
+  {
+    collection: "weeklyReports",
+    name: "child_week_unique",
+    fields: [
+      { field: "childId", direction: "asc" },
+      { field: "weekStart", direction: "desc" },
+    ],
+    unique: true,
+  },
   {
     collection: "aiInvocations",
     name: "ai_actor_request_status_unique",

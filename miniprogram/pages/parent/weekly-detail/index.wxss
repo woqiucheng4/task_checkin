@@ -1,0 +1,4 @@
+@import "../weekly-reports/index.wxss";
+
+.weekly-card { line-height: 1.7; font-size: 27rpx; }
+.source-row { border-top: 1rpx solid #e6e5d9; margin-top: 20rpx; padding-top: 20rpx; }

@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "待审核中心",
   "usingComponents": {
+    "parent-pin": "/components/parent-pin/index",
     "status-view": "/components/status-view/index",
     "t-icon": "/components/ui-icon/index"
   }

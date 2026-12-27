@@ -257,6 +257,51 @@ export class IdentityService {
     });
   }
 
+  async updateChild(
+    actor: ActorContext,
+    input: RequestBase & {
+      readonly familyId: string;
+      readonly childId: string;
+      readonly nickname: string;
+    },
+  ): Promise<Child> {
+    if (
+      typeof input.nickname !== "string" ||
+      typeof input.childId !== "string" ||
+      !input.childId ||
+      typeof input.familyId !== "string" ||
+      !input.familyId
+    )
+      throw new DomainError("INVALID_INPUT", "请提供家庭、孩子和昵称");
+    requireName(input.nickname, "孩子昵称");
+    requireRequestId(input.requestId);
+    return this.dependencies.repository.transaction(async (tx) => {
+      await new AccessPolicy(tx).requireFamilyRole(actor, input.familyId, ["FAMILY_ADMIN"]);
+      const links = await tx.query("guardianLinks", {
+        accountId: actor.accountId,
+        childId: input.childId,
+        familyId: input.familyId,
+        status: "ACTIVE",
+      });
+      if (!links.length) throw new DomainError("NOT_FOUND", "孩子不属于当前家庭");
+      const child = await tx.read("children", input.childId);
+      if (child?.status !== "ACTIVE") throw new DomainError("NOT_FOUND", "孩子不存在或已停用");
+      const updated = await tx.update("children", child.id, {
+        nickname: input.nickname.trim(),
+        updatedAt: this.dependencies.clock.now(),
+      });
+      await this.audit(tx, {
+        action: "CHILD_UPDATED",
+        actorAccountId: actor.accountId,
+        requestId: input.requestId,
+        resourceId: child.id,
+        resourceType: "CHILD",
+        tenantScope: { kind: "FAMILY", familyId: input.familyId },
+      });
+      return updated;
+    });
+  }
+
   async createOrganization(
     actor: ActorContext,
     input: RequestBase & {

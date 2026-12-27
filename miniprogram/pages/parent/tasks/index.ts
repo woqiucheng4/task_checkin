@@ -1,3 +1,4 @@
+import { loadParentTabData } from "../../../services/parent-tab-data-cache.js";
 import type {
   ParentTaskCenterView,
   PresentationTaskItemView,
@@ -62,13 +63,12 @@ async function load(page: MiniPageInstance) {
     selectionRequired: true,
   });
   try {
-    const view = await dashboard();
+    const view = await dashboard("tasks");
     page.setData(childSelection(view));
     if (view.selectionRequired) return;
     const currentDate = today();
-    const result = await childCommand<ParentTaskCenterView>(
-      view.selectedChild.id,
-      "GET_PARENT_TASK_CENTER",
+    const result = await loadParentTabData(view.selectedChild.id, "tasks", () =>
+      childCommand<ParentTaskCenterView>(view.selectedChild.id, "GET_PARENT_TASK_CENTER"),
     );
     await requireCurrentChild(view.selectedChild.id);
     const reusable = findYesterdayFamilyTasks(result.items, currentDate);
@@ -89,6 +89,13 @@ async function load(page: MiniPageInstance) {
 Page({
   data: {
     filter: "ALL",
+    phase: "ALL",
+    phases: [
+      { key: "ALL", label: "全部状态" },
+      { key: "PENDING", label: "进行中" },
+      { key: "SUBMITTED", label: "待审核" },
+      { key: "COMPLETED", label: "已完成" },
+    ],
     navigation: buildNavigation("parent", "tasks"),
     tasks: [],
     allTasks: [],
@@ -167,6 +174,10 @@ Page({
       this.setData({ loading: false });
     }
   },
+  choosePhase(event: { currentTarget: { dataset: { phase: string } } }) {
+    this.setData({ phase: event.currentTarget.dataset.phase });
+    display(this, String(this.data.filter));
+  },
   chooseFilter(event: { currentTarget: { dataset: { filter?: string } } }) {
     if (event.currentTarget.dataset.filter) display(this, event.currentTarget.dataset.filter);
   },
@@ -190,6 +201,12 @@ function display(page: MiniPageInstance, filter: string): void {
     filter,
     tasks: all
       .filter((task) => filter === "ALL" || task.source === filter)
+      .filter((task) => {
+        const phase = page.data.phase;
+        if (!phase || phase === "ALL") return true;
+        if (phase === "PENDING") return ["PENDING", "REVISION_REQUIRED"].includes(task.taskState);
+        return task.taskState === phase;
+      })
       .map((task) => ({
         ...buildParentTaskRow(task),
         focus: task.importance === "REQUIRED",

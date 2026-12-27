@@ -10,6 +10,11 @@ vi.mock("../../miniprogram/services/cloud-runtime.js", () => ({
 
 type Definition = {
   data: Record<string, unknown>;
+  saveChild(this: MiniPageInstance): Promise<void>;
+  chooseChild(
+    this: MiniPageInstance,
+    event: { currentTarget: { dataset: { id: string } } },
+  ): Promise<void>;
   onShow(this: MiniPageInstance): Promise<void>;
   navigateTab(this: MiniPageInstance, event: { detail: { path: string } }): void;
   editChildNickname(this: MiniPageInstance, event: { detail: { value: string } }): void;
@@ -20,7 +25,7 @@ type Definition = {
   ): Promise<void>;
 };
 
-async function loadPage(name: "home" | "profile") {
+async function loadPage(name: "home" | "profile" | "children") {
   let definition: Definition | undefined;
   vi.stubGlobal("Page", (value: Definition) => {
     definition = value;
@@ -151,15 +156,43 @@ describe("reachable existing-family add-child flow", () => {
         selectedName: "第二个孩子",
         selectionRequired: false,
       });
-      expect(cloud.callFunction).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            action: "GET_PARENT_DASHBOARD",
+      const requests = cloud.callFunction.mock.calls.slice(-3).map(([request]) => request.data);
+      expect(requests.map((request) => request.action)).toEqual([
+        "GET_PARENT_DASHBOARD",
+        "GET_PARENT_TASK_CENTER",
+        "GET_CHILD_ORCHARD",
+      ]);
+      for (const request of requests)
+        expect(request).toEqual(
+          expect.objectContaining({
             actor: { mode: "ACCOUNT" },
             payload: expect.objectContaining({ childId: added.id }),
           }),
-        }),
-      );
+        );
     },
   );
+});
+
+it("refreshes the account and home after a child is renamed, added and selected", async () => {
+  const seed = await createIdentityScenario(1);
+  const api = createCoreApi(seed.harness);
+  cloud.callFunction.mockImplementation(async ({ data }) => ({
+    result: await api.handle(data, { openId: "wx-scenario-guardian" }),
+  }));
+  const home = await loadPage("home");
+  await home.onShow();
+  const children = await loadPage("children");
+  await children.onShow();
+  expect(children.data.isAdmin).toBe(true);
+  children.setData({ editingChildId: seed.firstChild.id, editingNickname: "新名字" });
+  await children.saveChild();
+  await home.onShow();
+  expect(home.data.selectedName).toBe("新名字");
+  children.setData({ newChildName: "第二个孩子" });
+  await children.addChild();
+  await home.onShow();
+  expect(home.data.selectedName).toBe("第二个孩子");
+  await children.chooseChild({ currentTarget: { dataset: { id: seed.firstChild.id } } });
+  await home.onShow();
+  expect(home.data.selectedName).toBe("新名字");
 });

@@ -37,10 +37,26 @@ const categories = [
   { value: "OTHER", label: "其他" },
 ];
 
+const durationOptions = [5, 10, 15, 20, 30, 45, 60, 90];
+const templates = [
+  { label: "整理书桌", hint: "自理", title: "整理自己的书桌", category: "LIFE", minutes: 15 },
+  {
+    label: "课外阅读",
+    hint: "阅读",
+    title: "阅读课外书 20 分钟",
+    category: "LANGUAGE",
+    minutes: 20,
+  },
+  { label: "户外运动", hint: "运动", title: "户外运动 30 分钟", category: "SPORT", minutes: 30 },
+];
 Page({
   data: {
     category: "LIFE",
     categories,
+    templates,
+    durationOptions,
+    durationIndex: 2,
+    estimatedMinutes: 15,
     categoryIndex: 0,
     confidence: "",
     description: "",
@@ -91,7 +107,22 @@ Page({
   useTemplate(event: {
     readonly currentTarget: { readonly dataset: { readonly title?: string } };
   }) {
-    this.setData({ mode: "MANUAL", title: event.currentTarget.dataset.title ?? "" });
+    const title = event.currentTarget.dataset.title ?? "";
+    const template = templates.find((item) => item.title === title);
+    if (!template) return;
+    this.setData({
+      mode: "MANUAL",
+      title,
+      category: template.category,
+      categoryIndex: categories.findIndex((item) => item.value === template.category),
+      durationIndex: durationOptions.indexOf(template.minutes),
+      estimatedMinutes: template.minutes,
+    });
+  },
+  editDuration(event: { detail: { value: string } }) {
+    const durationIndex = Number(event.detail.value);
+    const estimatedMinutes = durationOptions[durationIndex];
+    if (estimatedMinutes) this.setData({ durationIndex, estimatedMinutes });
   },
   async recognizePhoto() {
     const sourceAssetIds = this.data.sourceAssetIds as readonly string[];
@@ -179,7 +210,7 @@ Page({
             allowLateSubmission: true,
             ...fields,
             childIds: [childId],
-            estimatedMinutes: 15,
+            estimatedMinutes: Number(snapshot.estimatedMinutes) || 15,
             familyId: family.id,
             importance: "REQUIRED",
             occurrenceDate: date,
@@ -192,7 +223,7 @@ Page({
           allowLateSubmission: true,
           childIds: [childId],
           draftId: snapshot.draftId,
-          estimatedMinutes: 15,
+          estimatedMinutes: Number(snapshot.estimatedMinutes) || 15,
           familyId: family.id,
           importance: "REQUIRED",
           occurrenceDate: date,

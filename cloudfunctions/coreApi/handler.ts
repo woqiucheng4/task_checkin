@@ -19,7 +19,8 @@ type CallerAppIdPolicy = (appId: string) => boolean;
 const CLEANUP_TRIGGER_NAME = "cleanupExpiredMedia";
 const SYSTEM_TIMER_OPEN_ID = "system:timer:cleanup-expired-media";
 
-function isCleanupTimerEvent(
+function isTimerEvent(
+  trigger: string,
   event: unknown,
   runtime: WxRuntimeContext,
 ): event is CloudBaseTimerEvent {
@@ -34,7 +35,7 @@ function isCleanupTimerEvent(
   }
   if (typeof event !== "object" || event === null) return false;
   const candidate = event as CloudBaseTimerEvent;
-  return candidate.Type === "Timer" && candidate.TriggerName === CLEANUP_TRIGGER_NAME;
+  return candidate.Type === "Timer" && candidate.TriggerName === trigger;
 }
 
 export function createCloudFunctionHandler(
@@ -42,10 +43,18 @@ export function createCloudFunctionHandler(
   getWxContext: WxContextReader,
   isPlatformOperator: (openId: string) => boolean = () => false,
   isAllowedCallerAppId: CallerAppIdPolicy = () => false,
+  generateWeeklyReports?: (time: string) => Promise<void>,
 ): (event: unknown, context: unknown) => Promise<unknown> {
   return async (event, _context) => {
     const runtime = getWxContext();
-    if (isCleanupTimerEvent(event, runtime)) {
+    if (generateWeeklyReports && isTimerEvent("weeklyReportSnapshot", event, runtime)) {
+      const scheduled = event.Time;
+      if (!scheduled || !Number.isFinite(Date.parse(scheduled)))
+        throw new Error("缺少定时触发时间");
+      await generateWeeklyReports(new Date(scheduled).toISOString());
+      return { ok: true };
+    }
+    if (isTimerEvent(CLEANUP_TRIGGER_NAME, event, runtime)) {
       const rawStamp =
         typeof event.Time === "string" && event.Time.trim() ? event.Time.trim() : `${Date.now()}`;
       const stamp = rawStamp.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 64);
@@ -82,6 +91,12 @@ export function createCloudFunctionHandler(
     }
     const auth: CoreAuthContext = {
       openId,
+      ...(event &&
+      typeof event === "object" &&
+      "action" in event &&
+      ["RESET_PARENT_PIN", "CHANGE_PARENT_PIN"].includes(String(event.action))
+        ? { callerAppId }
+        : {}),
       ...(isPlatformOperator(openId) ? { isPlatformOperator: true } : {}),
     };
     return api.handle(event, auth);

@@ -1,0 +1,14 @@
+<view class="weekly-page">
+  <button class="text-link" bindtap="back">返回</button>
+  <view class="page-title">每周成长回顾</view><view class="page-subtitle">按上海时间，记录周一至周日的努力</view>
+  <view wx:if="{{error}}" class="weekly-card"><view>{{error}}</view><button class="text-link" bindtap="retry">重试</button></view>
+  <view wx:if="{{empty}}" class="weekly-card">第一份周报将在下周一生成。先从一件小事开始吧。</view>
+  <button wx:for="{{reports}}" wx:key="id" class="weekly-card weekly-item" data-week="{{item.weekStart}}" bindtap="openReport">
+    <view class="weekly-title">{{item.weekStart}} 至 {{item.weekEnd}}</view>
+    <view>已完成 {{item.totals.completed}} / {{item.totals.total}} 项</view>
+    <view class="page-subtitle">实得阳光 {{item.sunlight}} 点 · 采摘 {{item.harvests.length}} 棵</view>
+    <view class="page-subtitle">查看任务、果树与采摘详情</view>
+  </button>
+  <view wx:if="{{loading}}" class="page-subtitle">正在加载已生成的周报</view>
+  <button wx:if="{{hasMore}}" class="text-link" loading="{{loading}}" disabled="{{loading}}" bindtap="loadMore">查看更早的周报</button>
+</view>

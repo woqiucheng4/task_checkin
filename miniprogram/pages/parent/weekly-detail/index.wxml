@@ -1,0 +1,13 @@
+<view class="weekly-page">
+  <button class="text-link" bindtap="back">返回</button>
+  <view class="page-title">这一周的成长</view><view class="page-subtitle">{{report ? report.weekStart + ' 至 ' + report.weekEnd : '每一步努力都有意义'}}</view>
+  <view wx:if="{{loading}}" class="page-subtitle">正在加载周报</view>
+  <view wx:elif="{{error}}" class="weekly-card"><view>{{error}}</view><button class="text-link" bindtap="retry">重试</button></view>
+  <block wx:elif="{{report}}">
+    <view class="weekly-card"><view class="page-title">本周任务</view><view>共 {{report.totals.total}} 项 · 已完成 {{report.totals.completed}} 项</view><view>未完成 {{report.totals.notCompleted}} 项 · 待完成或审核 {{report.totals.pending}} 项 · 已取消 {{report.totals.cancelled}} 项</view><view wx:for="{{sourceRows}}" wx:key="label" class="source-row"><view>{{item.label}} · 共 {{item.total}} 项</view><view class="page-subtitle">已完成 {{item.completed}} · 未完成 {{item.notCompleted}} · 待完成或审核 {{item.pending}} · 已取消 {{item.cancelled}}</view></view></view>
+    <view class="weekly-card"><view class="page-title">阳光与小树</view><view>本周实际获得 {{report.sunlight}} 点阳光</view><view class="source-row"><view class="page-subtitle">周初</view><view>{{treeStartLabel}}</view></view><view class="source-row"><view class="page-subtitle">周末</view><view>{{treeEndLabel}}</view></view></view>
+    <view class="weekly-card"><view class="page-title">本周采摘 {{harvestRows.length}} 棵</view><view wx:if="{{!harvestRows.length}}" class="page-subtitle">小树正在慢慢成长</view><view wx:for="{{harvestRows}}" wx:key="id" class="source-row">{{item.name}} · {{item.date}}</view></view>
+    <view class="weekly-card">{{report.tip}}</view>
+    <view class="page-subtitle">{{report.methodology}}</view><view class="page-subtitle">周一生成的历史快照 · 后续审核不会改写本周记录</view>
+  </block>
+</view>

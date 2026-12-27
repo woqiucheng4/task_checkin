@@ -66,6 +66,17 @@ describe("deployable Mini Program package", () => {
     expect(manifest.functionEnvironment).not.toHaveProperty("TEACHER_ACTIVATION_PEPPER");
     expect(manifest.functionEnvironment).not.toHaveProperty("DEEPSEEK_API_KEY");
   });
+  it("keeps media cleanup and schedules the weekly snapshot on the same function", () => {
+    const config = JSON.parse(
+      readFileSync(resolve(root, "dist/deploy/taskCheckinCoreApi/config.json"), "utf8"),
+    );
+    expect(config.triggers).toEqual(
+      expect.arrayContaining([
+        { name: "cleanupExpiredMedia", type: "timer", config: "0 30 3 * * * *" },
+        { name: "weeklyReportSnapshot", type: "timer", config: "0 0 0 * * 1 *" },
+      ]),
+    );
+  });
   it("loads every registered page from CommonJS without outside-package imports", () => {
     const app = JSON.parse(readFileSync(resolve(mini, "app.json"), "utf8")) as { pages: string[] };
     const sandbox = runtime();

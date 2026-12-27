@@ -1,0 +1,9 @@
+@import "../../../styles/pages.wxss";
+.weekly-card { display: block; background: #fffdf7; border: 1rpx solid #e6e5d9; border-radius: 18rpx; padding: 28rpx; margin: 34rpx 0; color: #253c32; overflow-wrap: anywhere; white-space: normal; }
+.weekly-item { width: 100%; min-height: 88rpx; text-align: left; line-height: 1.65; font-size: 27rpx; }
+.weekly-title { font-weight: 650; }
+
+
+.weekly-page { padding: 28rpx 36rpx 48rpx; padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); background: #faf7ee; min-height: 100vh; box-sizing: border-box; }
+
+.text-link { display:flex; align-items:center; justify-content:center; padding:0; line-height:1; min-height:88rpx; }

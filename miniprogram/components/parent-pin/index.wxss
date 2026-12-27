@@ -1,0 +1,7 @@
+.pin-card { margin-top: 34rpx; padding: 28rpx; border: 2rpx solid #dedbd0; border-radius: 18rpx; background: #fffdf7; color: #203426; }
+.pin-title { display: flex; align-items: center; gap: 12rpx; font-size: 32rpx; font-weight: 700; color: #174e2a; }
+.note { margin-top: 18rpx; color: #6c7068; font-size: 23rpx; line-height: 1.65; }
+.input { box-sizing: border-box; height: 88rpx; margin-top: 22rpx; padding: 18rpx; border: 2rpx solid #dedbd0; border-radius: 14rpx; background: #faf7ee; font-size: 28rpx; }
+.primary, .secondary { display: flex; align-items: center; justify-content: center; min-height: 88rpx; margin-top: 24rpx; padding: 0; border-radius: 14rpx; font-size: 27rpx; line-height: 1; }
+.primary { background: #d93a22; color: #fffdf7; }.secondary { border: 2rpx solid #174e2a; color: #174e2a; background: #fffdf7; }.error { margin-top: 18rpx; color: #a42d20; font-size: 24rpx; }
+.recovery { display: block; margin: 24rpx 0; padding: 20rpx; border-radius: 14rpx; background: #edf0dc; font-size: 28rpx; word-break: break-all; }

@@ -23,7 +23,7 @@ describe("CloudBase repository adapter", () => {
     expect(COLLECTIONS.sunlightLedgers).toBe("task_checkin_sunlight_ledgers");
     expect(COLLECTIONS.childGroupMemberships).toBe("task_checkin_child_group_memberships");
     expect(COLLECTIONS.teacherActivationCodes).toBe("task_checkin_teacher_activation_codes");
-    expect(Object.keys(COLLECTIONS)).toHaveLength(43);
+    expect(Object.keys(COLLECTIONS)).toHaveLength(48);
   });
 
   it("supports equality and in-process predicate queries", async () => {
@@ -44,6 +44,26 @@ describe("CloudBase repository adapter", () => {
     ).resolves.toEqual([auditFixture]);
   });
 
+  it.each([
+    ["collection not found", "云端数据表尚未初始化，请联系管理员完成数据服务部署"],
+    ["document_get fail: permission denied", "数据库操作失败"],
+  ])(
+    "never treats a database failure as a missing PIN credential (%s)",
+    async (message, expected) => {
+      const database = {
+        collection: () => ({
+          doc: () => ({
+            get: async () => {
+              throw new Error(message);
+            },
+          }),
+        }),
+      } as unknown as CloudDatabase;
+      await expect(
+        new CloudBaseRepository(database).read("parentPinCredentials", "credential"),
+      ).rejects.toMatchObject({ code: "INTERNAL_ERROR", message: expected });
+    },
+  );
   it("queries when the cloud runtime does not provide structuredClone", async () => {
     const originalStructuredClone = globalThis.structuredClone;
     Object.defineProperty(globalThis, "structuredClone", {

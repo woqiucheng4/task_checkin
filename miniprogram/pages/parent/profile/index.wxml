@@ -19,6 +19,11 @@
     <view wx:if="{{childNotice}}" class="page-subtitle">{{childNotice}}</view>
     <button class="child-setup__submit" bindtap="addChild" loading="{{addingChild}}" disabled="{{loading || addingChild}}">{{createdChildId ? '刷新并查看孩子' : '添加孩子并返回首页'}}</button>
   </view>
+  <view class="page-section">
+    <button class="setting-row" bindtap="openChildren"><view class="setting-row__copy"><view class="setting-row__title">孩子管理</view><view class="setting-row__note">切换孩子、添加孩子或修改昵称</view></view><t-icon name="chevron-right" size="36rpx" color="#174E2A" /></button>
+    <button class="setting-row" bindtap="openWeekly"><view class="setting-row__copy"><view class="setting-row__title">成长周报</view><view class="setting-row__note">回顾每周任务、阳光与收获</view></view><t-icon name="chevron-right" size="36rpx" color="#174E2A" /></button>
+    <button class="setting-row" bindtap="openPin"><view class="setting-row__copy"><view class="setting-row__title">家长 PIN</view><view class="setting-row__note">可选，为家庭任务审核设置密码</view></view><t-icon name="shield" size="36rpx" color="#174E2A" /></button>
+  </view>
   <view class="page-section"><view class="page-title">家庭默认阳光</view><view class="setting-row"><view class="setting-row__copy"><view class="setting-row__title">按真实家庭规则计算</view><view class="setting-row__note">普通 {{rewards.ordinary}} · 重点 {{rewards.focus}} · 挑战 {{rewards.challenge}} · 订正 {{rewards.revision}}</view></view><t-icon name="sunny" size="36rpx" color="#174E2A" /></view></view>
   <view class="page-section">
     <view class="page-section__heading"><view class="page-title">家庭和授权</view><button wx:if="{{isAdmin}}" class="text-link" disabled="{{creatingInvite}}" bindtap="createFamilyInvite">邀请家人</button></view>

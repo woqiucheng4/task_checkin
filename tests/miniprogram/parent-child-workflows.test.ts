@@ -43,6 +43,14 @@ type PageDefinition = {
     query: { id?: string; childId?: string; revision?: string },
   ): Promise<void>;
   onShow(this: MiniPageInstance): Promise<void>;
+  choosePhase(
+    this: MiniPageInstance,
+    event: { currentTarget: { dataset: { phase: string } } },
+  ): void;
+  chooseFilter(
+    this: MiniPageInstance,
+    event: { currentTarget: { dataset: { filter: string } } },
+  ): void;
   openTask(this: MiniPageInstance, event: { detail: { assignmentId: string } }): void;
   selectChild(
     this: MiniPageInstance,
@@ -599,7 +607,7 @@ describe("parent-operated child workflows", () => {
     );
     const base = cloud.execute.getMockImplementation();
     cloud.execute.mockImplementation(async (action, payload) =>
-      action === "GET_ASSIGNMENT_DETAIL"
+      action === "GET_PARENT_REVIEW_DETAIL"
         ? {
             ok: true,
             data: {
@@ -636,4 +644,21 @@ describe("parent-operated child workflows", () => {
     expect(cloud.execute).not.toHaveBeenCalled();
     expect(detail.data.ready).toBe(false);
   });
+});
+
+it("combines source and status filters without dropping family or school tasks", async () => {
+  const page = await pageAt("tasks");
+  page.setData({
+    allTasks: [
+      task("a"),
+      { ...task("b"), taskState: "SUBMITTED" },
+      { ...task("c"), source: "SCHOOL", taskState: "SUBMITTED" },
+    ],
+  });
+  page.chooseFilter({ currentTarget: { dataset: { filter: "FAMILY" } } });
+  expect(page.data.tasks).toHaveLength(2);
+  page.choosePhase({ currentTarget: { dataset: { phase: "SUBMITTED" } } });
+  expect(page.data.tasks).toMatchObject([{ assignmentId: "assignment-b" }]);
+  page.chooseFilter({ currentTarget: { dataset: { filter: "SCHOOL" } } });
+  expect(page.data.tasks).toMatchObject([{ assignmentId: "assignment-c" }]);
 });

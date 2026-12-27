@@ -7,6 +7,7 @@ describe("MVP navigation", () => {
   it("keeps each role on the child-teacher collaboration loop", () => {
     expect(buildNavigation("parent", "home").map((item) => item.path)).toEqual([
       "/pages/parent/home/index",
+      "/pages/parent/orchard/index",
       "/pages/parent/tasks/index",
       "/pages/parent/profile/index",
     ]);

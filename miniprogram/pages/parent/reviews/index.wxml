@@ -2,6 +2,7 @@
   <view class="title">待审核中心 · {{selectedName || '请选择孩子'}}</view><view class="note">按孩子和等待时间整理；提交后阳光已处于保护状态。</view>
   <scroll-view class="children" scroll-x><button wx:for="{{children}}" wx:key="id" class="child {{item.id === selectedChildId ? 'child--selected' : ''}}" data-id="{{item.id}}" bindtap="selectChild">{{item.nickname}}</button></scroll-view>
   <view wx:if="{{loading}}" class="note">正在加载完成情况</view>
+  <parent-pin wx:elif="{{pinRequired}}" child-id="{{selectedChildId}}" bindunlocked="unlocked" />
   <view wx:elif="{{selectionRequired || error}}" class="note"><view>{{error || selectionMessage}}</view><button wx:if="{{!children.length || error}}" bindtap="openSelection">{{selectionAction}}</button></view>
   <block wx:else>
   <button wx:if="{{batchEligibleIds.length > 0}}" class="batch-btn" loading="{{batching}}" disabled="{{batching}}" bindtap="approveBatch">一键确认纯打卡任务（{{batchEligibleIds.length}} 项）</button>

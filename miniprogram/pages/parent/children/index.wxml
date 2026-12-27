@@ -1,0 +1,18 @@
+<view class="children-page">
+  <view wx:if="{{loading}}" class="children-state">正在加载孩子资料…</view>
+  <view wx:elif="{{error}}" class="children-state">{{error}}<button bindtap="onShow">重新加载</button></view>
+  <block wx:else>
+    <view class="children-list">
+      <view wx:for="{{children}}" wx:key="id" class="child-row {{selectedChildId === item.id ? 'child-row--selected' : ''}}">
+        <button class="child-row__select" data-id="{{item.id}}" disabled="{{working}}" bindtap="chooseChild"><view class="child-row__avatar"><t-icon name="user" size="50rpx" color="#17543A" /></view><view class="child-row__copy"><view>{{item.nickname}}</view><text>{{selectedChildId === item.id ? '当前正在查看' : '点击切换到此孩子'}}</text></view><view wx:if="{{selectedChildId === item.id}}" class="child-row__current">当前</view><t-icon wx:else name="chevron-right" size="34rpx" color="#718278" /></button>
+        <button wx:if="{{isAdmin}}" class="child-row__edit" data-id="{{item.id}}" data-nickname="{{item.nickname}}" disabled="{{working}}" bindtap="startEdit">编辑</button>
+      </view>
+    </view>
+
+    <view wx:if="{{editingChildId}}" class="children-edit-form"><view>修改孩子昵称</view><input value="{{editingNickname}}" maxlength="40" placeholder="不必填写真实姓名" bindinput="editChildNickname" /><view class="children-edit-form__actions"><button class="children-edit-form__cancel" disabled="{{working}}" bindtap="cancelEdit">取消</button><button class="children-edit-form__save" loading="{{working}}" disabled="{{working}}" bindtap="saveChild">保存</button></view></view>
+
+    <button wx:if="{{isAdmin}}" class="children-add-toggle" disabled="{{working}}" bindtap="toggleAdd"><t-icon name="add" size="34rpx" color="#17543A" />添加孩子</button>
+    <view wx:if="{{adding}}" class="children-add-form"><view>孩子昵称</view><input value="{{newChildName}}" maxlength="30" placeholder="不必填写真实姓名" bindinput="editNewChildName" /><button loading="{{working}}" disabled="{{working}}" bindtap="addChild">确认添加</button></view>
+  </block>
+  <image class="children-footer" src="/assets/orchard/profile-meadow-footer-v1.webp" mode="aspectFill" aria-hidden="true" />
+</view>

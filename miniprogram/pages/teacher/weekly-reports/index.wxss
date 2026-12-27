@@ -1,0 +1,12 @@
+@import "../../../styles/pages.wxss";
+
+.weekly-page { padding: 28rpx 36rpx 48rpx; padding-bottom: calc(48rpx + env(safe-area-inset-bottom)); background: #faf7ee; min-height: 100vh; box-sizing: border-box; }
+.groups { white-space: nowrap; margin: 24rpx 0; }
+.group { display: inline-flex; margin-right: 16rpx; min-height: 68rpx; align-items: center; border: 1rpx solid #d5d8ca; border-radius: 34rpx; padding: 0 26rpx; background: #fffdf7; color: #425848; }
+.group--selected { border-color: #174e2a; background: #eaf0e1; color: #174e2a; font-weight: 650; }
+.weekly-card { display: block; background: #fffdf7; border: 1rpx solid #e6e5d9; border-radius: 18rpx; padding: 28rpx; margin: 24rpx 0; color: #253c32; overflow-wrap: anywhere; white-space: normal; }
+.weekly-item { width: 100%; text-align: left; line-height: 1.65; font-size: 27rpx; }
+.weekly-title { font-weight: 650; }
+
+
+.text-link { display:flex; align-items:center; justify-content:center; padding:0; line-height:1; min-height:88rpx; }

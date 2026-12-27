@@ -74,6 +74,9 @@ Page({
       this.setData({ savingAccountProfile: false });
     }
   },
+  openWeekly() {
+    navigate("/pages/teacher/weekly-reports/index");
+  },
   openRoles() {
     navigate("/pages/shared/role-switcher/index");
   },

@@ -17,6 +17,12 @@ interface RequestBase {
 }
 
 export interface OrchardView {
+  readonly rewardActivities: readonly {
+    readonly id: string;
+    readonly amount: number;
+    readonly occurredAt: string;
+    readonly title: string;
+  }[];
   readonly lifetimeSunlight: number;
   readonly currentTree?: ChildTree;
   readonly harvestedTrees: readonly ChildTree[];
@@ -287,6 +293,20 @@ export class OrchardService {
       fruits,
       growthCards,
       harvestedTrees: trees.filter((tree) => tree.status === "HARVESTED"),
+      rewardActivities: ledgers
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 10)
+        .map((item) => ({
+          id: item.id,
+          occurredAt: item.createdAt,
+          amount: item.amount,
+          title:
+            item.reason === "TASK_COMPLETED"
+              ? "完成任务"
+              : item.reason === "REVISION_COMPLETED"
+                ? "完成订正"
+                : "阳光调整",
+        })),
       lifetimeSunlight: ledgers.reduce((total, ledger) => total + ledger.amount, 0),
     };
   }

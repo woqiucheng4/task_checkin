@@ -1,3 +1,4 @@
+import { clearParentTabDataCache } from "./parent-tab-data-cache.js";
 import type {
   CoreAction,
   CoreActorSelection,
@@ -34,10 +35,17 @@ export class CoreApiClient {
       payload,
       requestId,
     };
-    const response = await this.cloud.callFunction({
-      data: { ...command },
-      name: TASK_CHECKIN_CLOUD_FUNCTION,
-    });
+    // Both the page and session clients can publish or review. A lost response may still mean a committed write.
+    const invalidates = !action.startsWith("GET_") && action !== "READ_MEDIA_ASSET";
+    if (invalidates) clearParentTabDataCache();
+    const response = await this.cloud
+      .callFunction({
+        data: { ...command },
+        name: TASK_CHECKIN_CLOUD_FUNCTION,
+      })
+      .finally(() => {
+        if (invalidates) clearParentTabDataCache();
+      });
     if (!isCommandResult(response.result)) {
       throw new Error("taskCheckinCoreApi 返回格式无效");
     }

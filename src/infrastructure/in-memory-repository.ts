@@ -6,6 +6,8 @@ type DatabaseState = { [K in CollectionName]: Map<string, DomainSchema[K]> };
 export type SeedState = { [K in CollectionName]?: readonly DomainSchema[K][] };
 
 const APPEND_ONLY_COLLECTIONS = new Set<CollectionName>([
+  "parentPinOperations",
+  "parentPinAuthorizations",
   "aiInvocations",
   "auditLogs",
   "commandReceipts",
@@ -173,6 +175,11 @@ function cloneState(state: DatabaseState): DatabaseState {
 
 function emptyState(): DatabaseState {
   return {
+    weeklyReports: new Map(),
+    teacherWeeklyReports: new Map(),
+    parentPinCredentials: new Map(),
+    parentPinAuthorizations: new Map(),
+    parentPinOperations: new Map(),
     aiInvocations: new Map(),
     teacherActivationCodes: new Map(),
     accounts: new Map(),

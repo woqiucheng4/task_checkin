@@ -1,3 +1,5 @@
+import { clearParentTabDataCache, loadParentTabData } from "./parent-tab-data-cache.js";
+import { clearParentPin } from "./parent-pin-session.js";
 import type {
   AccountShellView,
   FamilyWorkspaceView,
@@ -111,6 +113,8 @@ export async function selectChild(id: string): Promise<void> {
   const current = await accountShell();
   if (!current.families.some((f) => f.children.some((c) => c.id === id)))
     throw new Error("未找到该孩子");
+  clearParentPin();
+  clearParentTabDataCache();
   selectedChildId = id;
   wx.setStorageSync(KEY, { selectedChildId: id });
 }
@@ -119,11 +123,33 @@ export function today(): string {
   return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 }
 
-export async function dashboard(): Promise<ParentDashboardPageData> {
+export async function dashboard(
+  tab?: "home" | "tasks" | "orchard",
+): Promise<ParentDashboardPageData> {
   const current = await accountShell();
   if (!hasSelectedChild(current)) return selectionRequiredDashboard(current);
+  const childId = selectedChildId;
+  const read = () =>
+    accountChildCommand<ParentDashboardView>("GET_PARENT_DASHBOARD", { date: today() });
+  const view = await (tab ? loadParentTabData(childId, "dashboard", read) : read());
+  if (childId !== selectedChildId) throw new Error("孩子已切换，请重新加载");
+  if (tab === "home") {
+    // Warm the two adjacent tabs only after the dashboard has confirmed the selection.
+    for (const [kind, action] of [
+      ["tasks", "GET_PARENT_TASK_CENTER"],
+      ["orchard", "GET_CHILD_ORCHARD"],
+    ] as const) {
+      void loadParentTabData(childId, kind, async () => {
+        const result = await accountChildApi.execute(action, childId, {});
+        if (!result.ok) throw new Error(result.error.message);
+        return result.data;
+      }).catch(() => {
+        /* The tab retries and displays its own error when opened. */
+      });
+    }
+  }
   return {
-    ...(await accountChildCommand<ParentDashboardView>("GET_PARENT_DASHBOARD", { date: today() })),
+    ...view,
     accountShell: current,
     selectionRequired: false,
   };

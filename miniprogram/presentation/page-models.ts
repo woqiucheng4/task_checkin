@@ -7,6 +7,8 @@ import type {
 export type ScreenState = "loading" | "empty" | "ready" | "offline" | "error" | "success";
 
 export interface NavigationItem {
+  readonly activeIcon?: string;
+  readonly inactiveIcon?: string;
   readonly icon: string;
   readonly key: string;
   readonly label: string;
@@ -212,6 +214,38 @@ export function buildTodayProgress(today: TodaySummaryView): {
   };
 }
 
+const APPLE_STAGE_ASSETS: Readonly<Record<string, string>> = {
+  种子: "/assets/orchard/apple-seed.webp",
+  破土: "/assets/orchard/apple-sprout.webp",
+  嫩芽: "/assets/orchard/apple-seedling.webp",
+  树干: "/assets/orchard/apple-trunk.webp",
+  长叶: "/assets/orchard/apple-leaves.webp",
+  花苞: "/assets/orchard/apple-bud.webp",
+  开花: "/assets/orchard/apple-blossom.webp",
+  小果: "/assets/orchard/apple-fruit-small.webp",
+  果实变大: "/assets/orchard/apple-fruit-growing.webp",
+  成熟采摘: "/assets/orchard/apple-mature.webp",
+};
+
+export function treeAsset(
+  status: string | undefined,
+  stage: string | undefined,
+  catalogId?: string,
+  treeName?: string,
+): string {
+  if (status === "MATURE") {
+    const id = String(catalogId || "");
+    if (id.includes("pear") || String(treeName || "").includes("梨")) {
+      return "/assets/orchard/pear-mature.webp";
+    }
+    if (id.includes("orange") || String(treeName || "").includes("橙")) {
+      return "/assets/orchard/orange-mature.webp";
+    }
+    return "/assets/orchard/apple-mature.webp";
+  }
+  return APPLE_STAGE_ASSETS[stage || ""] || "/assets/orchard/apple-seed.webp";
+}
+
 export function buildTreeHero(tree: TreeSummaryView): {
   readonly progressPercent: number;
   readonly remaining: number;
@@ -236,6 +270,7 @@ export function buildNavigation(
     ],
     parent: [
       ["home", "今日", "/pages/parent/home/index", "home"],
+      ["orchard", "果园", "/pages/parent/orchard/index", "image"],
       ["tasks", "任务", "/pages/parent/tasks/index", "task"],
       ["profile", "我的", "/pages/parent/profile/index", "user"],
     ],
@@ -247,6 +282,12 @@ export function buildNavigation(
     ],
   } as const;
   return definitions[role].map(([key, label, path, icon]) => ({
+    ...(role === "parent" && key === "orchard"
+      ? {
+          activeIcon: "/assets/icons/nav-apple-active.svg",
+          inactiveIcon: "/assets/icons/nav-apple-inactive.svg",
+        }
+      : {}),
     icon,
     key,
     label,
